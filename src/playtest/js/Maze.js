@@ -1229,6 +1229,24 @@ const SNOWMAN_WINDUP = 0.5;
 const SNOWMAN_OFFSET = 1.25;
 const snowmanStartTimer = (index) => SNOWMAN_THROW_TIME - (index % 2) * SNOWMAN_OFFSET;
 
+// Farm World's sprinkler (Level 155 on): laid out exactly like a snowman's
+// hallway ('N', 'M', 'P'), with a big garden sprinkler standing against its
+// end wall (solid, not an Ouch). Its head turns a full circle every
+// SPRINKLER_TURN_TIME seconds (starting value Gray will judge); for
+// SPRINKLER_SPRAY_TIME seconds of each turn its spray faces down the
+// hallway and reaches its full length and width. Water touching any part of
+// you then pushes you one corridor cell back toward the start (like a
+// snowball, not an Ouch). It starts facing the end wall, so the first spray
+// down the hallway comes SPRINKLER_FIRST seconds in. A second sprinkler in
+// the same level runs SPRINKLER_OFFSET seconds out of step.
+const SPRINKLER_TURN_TIME = 6;
+const SPRINKLER_SPRAY_TIME = 1.5;
+const SPRINKLER_FIRST = (SPRINKLER_TURN_TIME - SPRINKLER_SPRAY_TIME) / 2;
+const SPRINKLER_OFFSET = SPRINKLER_TURN_TIME / 2;
+const SPRINKLER_HEAD_HEIGHT = 1.35;
+const SPRINKLER_DROPS = 260;
+const sprinklerSpraying = (time) => time >= SPRINKLER_FIRST && time < SPRINKLER_FIRST + SPRINKLER_SPRAY_TIME;
+
 // Farm World's grumpy goat (Level 153 on): he walks back and forth along a
 // straight hallway ('q' blocks, 5 corridor cells long) that the path crosses
 // in its middle cell. End to end at GOAT_SPEED (about half walking speed,
@@ -3120,6 +3138,8 @@ export class Maze {
             minX: Math.min(...xs), maxX: Math.max(...xs) + 1,
             minZ: Math.min(...zs), maxZ: Math.max(...zs) + 1,
             index, timer: snowmanStartTimer(index), balls: [],
+            sprinkler: !!this.theme.farm,
+            time: (index % 2) * SPRINKLER_OFFSET, spraying: false, pushedU: null,
         };
         const mine = new Set(blocks.map((b) => `${b.x},${b.z}`));
         s.solid = snowmanBlocks.filter((b) => mine.has(`${b.x},${b.z}`));
@@ -3187,6 +3207,10 @@ export class Maze {
     updateSnowmen(dt, point, radius) {
         const events = [];
         for (const s of this.snowmen) {
+            if (s.sprinkler) {
+                this.updateSprinkler(s, dt, point, radius, events);
+                continue;
+            }
             s.timer -= dt;
             if (s.timer <= 0) {
                 s.timer += SNOWMAN_THROW_TIME;
@@ -3212,6 +3236,50 @@ export class Maze {
             this.showSnowman(s);
         }
         return events;
+    }
+
+    // One sprinkler's turn (Farm World): its head turns on the game step (so
+    // it freezes while paused). While its spray faces down the hallway, water
+    // touching any part of the player pushes them one corridor cell back
+    // ('hit', with `target`). A push happens once per spray, unless the
+    // player then walks on past the cell they were pushed into.
+    updateSprinkler(s, dt, point, radius, events) {
+        s.time = (s.time + dt) % SPRINKLER_TURN_TIME;
+        const was = s.spraying;
+        s.spraying = sprinklerSpraying(s.time);
+        if (s.spraying && !was) events.push({ snowman: s, event: 'spray' });
+        if (!s.spraying) s.pushedU = null;
+        if (s.spraying && point) {
+            const here = this.hallCoords(s, point);
+            const du = Math.max(-here.u, 0, here.u - s.length);
+            const dv = Math.max(-here.v, 0, here.v - s.width);
+            if (Math.hypot(du, dv) < radius && (s.pushedU === null || here.u > s.pushedU + 1)) {
+                // The game sets pushedU once it really pushes you (not while
+                // you're already being pushed)
+                const target = this.snowballPush(s, point);
+                events.push({ snowman: s, event: 'hit', target, targetU: this.hallCoords(s, target).u });
+            }
+        }
+        this.showSnowman(s);
+    }
+
+    // Which way a sprinkler's head points now (a yaw, like rotation.y): it
+    // starts facing its end wall and turns a full circle every turn
+    sprinklerYaw(s) {
+        return Math.atan2(s.facing.x, s.facing.z) + Math.PI + (2 * Math.PI * s.time) / SPRINKLER_TURN_TIME;
+    }
+
+    // How far the spray reaches from the head along `yaw` before it hits a wall
+    sprayReach(s, yaw) {
+        const dx = Math.sin(yaw);
+        const dz = Math.cos(yaw);
+        const most = s.length;
+        for (let d = 0.6; d < most; d += 0.1) {
+            const x = Math.floor(s.head.x + dx * d);
+            const z = Math.floor(s.head.z + dz * d);
+            if (this.grid[x]?.[z] !== 0) return d;
+        }
+        return most;
     }
 
     // Count how long the player (a circle `radius` round `point`) has been on
@@ -3274,6 +3342,11 @@ export class Maze {
     // Back to the start: no snowballs in the air, timers start again
     resetSnowmen() {
         for (const s of this.snowmen) {
+            // A sprinkler keeps turning on its own cycle
+            if (s.sprinkler) {
+                s.pushedU = null;
+                continue;
+            }
             s.timer = snowmanStartTimer(s.index);
             s.balls = [];
             this.showSnowman(s);
@@ -3298,7 +3371,10 @@ export class Maze {
         for (const p of this.propellers) this.createPropeller(p);
         for (const g of this.geysers) this.createGeyser(g);
         for (const t of this.trapdoors) this.createTrapdoor(t);
-        for (const s of this.snowmen) this.createSnowman(s);
+        for (const s of this.snowmen) {
+            if (s.sprinkler) this.createSprinkler(s);
+            else this.createSnowman(s);
+        }
         for (const t of this.thinIce) this.createThinIce(t);
         for (const belt of this.belts) this.createBelt(belt);
         for (const belt of this.armBelts) this.createArmBelt(belt);
@@ -6123,7 +6199,102 @@ export class Maze {
         this.showSnowman(s);
     }
 
+    // A big spinning garden sprinkler (Farm World): a green-painted wooden
+    // stand against the end wall, a brass pipe up to a turning head with two
+    // nozzle arms, and a fan of water drops arcing out of the front nozzle.
+    // The drops fly as far as the nearest wall in the way the head points;
+    // when it faces down the hallway they reach its whole length, spreading
+    // to its full width at the far end.
+    createSprinkler(s) {
+        const group = new THREE.Group();
+        group.position.copy(s.center).addScaledVector(s.facing, -0.05);
+        group.rotation.y = Math.atan2(s.facing.x, s.facing.z);
+        const wood = new THREE.MeshStandardMaterial({ color: 0x3f7a3a, roughness: 0.85 });
+        const brass = new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.35, metalness: 0.7 });
+        const hose = new THREE.MeshStandardMaterial({ color: 0x2f9e44, roughness: 0.6 });
+        const stand = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.45, 0.85), wood);
+        stand.position.y = 0.225;
+        group.add(stand);
+        // A coil of green garden hose on top of the stand
+        const coil = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.07, 8, 24), hose);
+        coil.rotation.x = Math.PI / 2;
+        coil.position.set(0.45, 0.52, 0);
+        group.add(coil);
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, SPRINKLER_HEAD_HEIGHT - 0.45, 10), brass);
+        pipe.position.y = 0.45 + (SPRINKLER_HEAD_HEIGHT - 0.45) / 2;
+        group.add(pipe);
+        this.root.add(group);
+        // The head turns in world space, so it's its own group
+        s.head = new THREE.Vector3(s.center.x, SPRINKLER_HEAD_HEIGHT, s.center.z);
+        const head = new THREE.Group();
+        head.position.copy(s.head);
+        const hub = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), brass);
+        head.add(hub);
+        for (const side of [1, -1]) {
+            const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.5, 8), brass);
+            arm.rotation.x = Math.PI / 2;
+            arm.position.z = side * 0.25;
+            const nozzle = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 8), brass);
+            nozzle.rotation.x = side * Math.PI / 2;
+            nozzle.position.z = side * 0.52;
+            head.add(arm, nozzle);
+        }
+        this.root.add(head);
+        // The drops: one InstancedMesh, each drop on its own lane across the
+        // fan and its own place along the arc
+        const drops = new THREE.InstancedMesh(
+            new THREE.SphereGeometry(0.09, 6, 5),
+            new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.8, depthWrite: false }),
+            SPRINKLER_DROPS,
+        );
+        drops.frustumCulled = false;
+        let seed = 7 + s.index * 101;
+        const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+        s.dropLanes = [...Array(SPRINKLER_DROPS).keys()].map(() => ({ lane: random() * 2 - 1, phase: random(), lift: 0.85 + random() * 0.3 }));
+        this.root.add(drops);
+        Object.assign(s, { group, headGroup: head, drops, dummy: new THREE.Object3D() });
+        this.showSnowman(s);
+    }
+
+    showSprinkler(s) {
+        if (!s.headGroup) return;
+        const yaw = this.sprinklerYaw(s);
+        s.headGroup.rotation.y = yaw;
+        // While it sprays down the hallway the drops reach its far end,
+        // fanning out across its whole width, and sweep only a little from
+        // side to side as the head turns past
+        const reach = s.spraying ? Math.max(1, s.length - 1.1) : this.sprayReach(s, yaw);
+        const down = Math.atan2(s.facing.x, s.facing.z);
+        const off = Math.atan2(Math.sin(yaw - down), Math.cos(yaw - down));
+        const aim = s.spraying ? down + off * 0.12 : yaw;
+        const dx = Math.sin(aim);
+        const dz = Math.cos(aim);
+        const sideX = dz;
+        const sideZ = -dx;
+        const halfWidth = Math.min(1.35, reach * 0.12 + 0.3);
+        // Down the hallway, the fan's middle drifts to the hallway's middle
+        // (the head stands a little to one side)
+        const mid = s.spraying ? this.hallPoint(s, 0, s.width / 2) : null;
+        const shift = mid ? (mid.x - s.head.x) * sideX + (mid.z - s.head.z) * sideZ : 0;
+        s.dropLanes.forEach((d, k) => {
+            // Each drop flies out and comes round again; how far along: p
+            const p = (d.phase + s.time * 1.6) % 1;
+            const along = 0.5 + p * (reach - 0.5);
+            const across = (d.lane * halfWidth + shift) * p;
+            const y = SPRINKLER_HEAD_HEIGHT + (1.2 * p - 2.3 * p * p) * d.lift;
+            s.dummy.position.set(s.head.x + dx * along + sideX * across, Math.max(0.08, y), s.head.z + dz * along + sideZ * across);
+            s.dummy.scale.setScalar(0.7 + 0.6 * p);
+            s.dummy.updateMatrix();
+            s.drops.setMatrixAt(k, s.dummy.matrix);
+        });
+        s.drops.instanceMatrix.needsUpdate = true;
+    }
+
     showSnowman(s) {
+        if (s.sprinkler) {
+            this.showSprinkler(s);
+            return;
+        }
         if (!s.group) return;
         // The throwing arm comes up before a throw and swings down after it
         const sinceThrow = SNOWMAN_THROW_TIME - s.timer;

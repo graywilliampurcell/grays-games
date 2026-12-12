@@ -6,6 +6,7 @@
 //   SEEDS=40 node tools/find-farm-level.mjs level152 40 1520000   # mud puddles: two mud puddles on the path
 //   SEEDS=40 node tools/find-farm-level.mjs level153 39 1530000   # the grumpy goat: one goat hallway across the path
 //   SEEDS=40 node tools/find-farm-level.mjs level154 40 1540000   # the hay bale bounce: one hay bale over a fence
+//   SEEDS=40 node tools/find-farm-level.mjs level155 40 1550000   # the sprinkler: one sprinkler hallway (Ice World's snowman layout)
 //
 // Arguments: rule, [dead ends], [first seed]; SEEDS=n sets how many seeds to
 // try. Run many first seeds in parallel.
@@ -33,6 +34,11 @@ const RULES = {
     // trampoline rules) at the end of a corridor that seems to end at a
     // fence (the wall gap ahead is shut), bouncing you over it
     level154: { name: 'Level 154', depth: 3, deadEnds: 40, straight: 0.5, relink: true, prune: true, placeTries: 40, trampoline: true },
+    // The sprinkler: exactly one sprinkler hallway, laid out like Ice World's
+    // snowman ('N' hallway SNOWMAN_CELLS straight path cells, 'M' the
+    // sprinkler against its end wall, 'P' where a push from its first cell
+    // lands, the path turning out of its last cell)
+    level155: { name: 'Level 155', depth: 3, deadEnds: 40, straight: 0.5, relink: true, prune: true, placeTries: 40, snowmen: 1 },
 };
 const rule = RULES[process.argv[2]];
 if (!rule) {

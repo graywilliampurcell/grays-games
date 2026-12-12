@@ -156,6 +156,9 @@ const SNOWBALL_PUSH_TIME = 0.45;
 // most 1 / SNOWMAN_FADE_TIME a second, so with two snowmen, once you're past
 // the first one he goes quiet within SNOWMAN_FADE_TIME seconds.
 const SNOWMAN_HEAR_CELLS = 6;
+// A sprinkler's spray sound lasts as long as it faces down its hallway
+// (Maze.js SPRINKLER_SPRAY_TIME); it's heard like a snowman
+const SPRINKLER_SOUND_TIME = 1.5;
 const SNOWMAN_FADE_TIME = 1.0;
 // The balloon lets you out (Volcano World): you step out onto the floor, taking this long
 const BALLOON_STEP_OUT_TIME = 0.4;
@@ -716,6 +719,9 @@ function step(deltaTime) {
         const most = deltaTime / SNOWMAN_FADE_TIME;
         const now = snowman.hearing ?? want;
         snowman.hearing = now + Math.max(-most, Math.min(most, want - now));
+        // A sprinkler (Farm World) has no rolling voice: its spray is heard
+        // each time it turns down the hallway, as loud as `hearing`
+        if (snowman.sprinkler) continue;
         snowman.voice ??= sound.snowmanVoice();
         sound.setVoice(snowman.voice, snowman.hearing);
         // A snowball that's gone (it hit you, or the level reset) stops rolling
@@ -725,7 +731,23 @@ function step(deltaTime) {
             return false;
         });
     }
-    for (const { snowman, event, target, ball } of maze.updateSnowmen(deltaTime, player.position, player.radius)) {
+    for (const { snowman, event, target, targetU, ball } of maze.updateSnowmen(deltaTime, player.position, player.radius)) {
+        // Farm World's sprinkler (Level 155 on): its spray hisses and
+        // ticks while it faces down the hallway; water touching you pushes
+        // you one square back toward the start (not an Ouch)
+        if (event === 'spray') {
+            sound.sprinkle(snowman.hearing ?? 0, SPRINKLER_SOUND_TIME);
+            testHooks?.emit('spray');
+        }
+        if (event === 'hit' && snowman.sprinkler) {
+            if (!player.shove && !escaped) {
+                snowman.pushedU = targetU;
+                player.startShove(target, SNOWBALL_PUSH_TIME);
+                sound.splash();
+                testHooks?.emit('sprinkler');
+            }
+            continue;
+        }
         if (event === 'throw') {
             const rolling = sound.roll(snowman.voice, snowman.flight);
             if (rolling) snowman.rolls.push({ ball, sound: rolling });

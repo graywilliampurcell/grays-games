@@ -4226,6 +4226,33 @@ const TUNES = {
         ],
         lead: { wave: 'triangle', level: 0.2, length: 0.14, brightness: 1500 },
     },
+    // Level 155 (the sprinkler): mysterious, just a teeny tiny bit spooky,
+    // and adventurous, acting out the sprinkler: a spinning spray. F-sharp
+    // minor at 120 bpm, a bass that circles root, fifth, octave, fifth, and a
+    // bright, thin sawtooth lead that spins round the same few notes
+    // (round and round like the sprinkler's head), then sprays down in a
+    // quick falling run. A strange G major bar (the teeny tiny bit spooky
+    // part), then it climbs boldly up, spins once more over C-sharp major
+    // and splashes home.
+    farmsprinkle: {
+        tempo: 120,
+        bars: [[42, 'min'], [42, 'min'], [38, 'maj'], [40, 'maj'], [42, 'min'], [43, 'maj'], [37, 'maj'], [42, 'min']],
+        bass: [0, null, 7, null, 12, null, 7, null],
+        bassLength: 0.2,
+        stabs: [2, 6],
+        stabLevel: 0.03,
+        melody: [
+            66, 69, 73, 69, 66, 69, 73, 69,
+            78, null, 76, 73, 69, null, null, null,
+            62, 66, 69, 66, 62, 66, 69, 74,
+            76, null, 73, null, 71, null, 68, null,
+            66, 69, 73, 78, 81, null, 78, null,
+            79, null, 74, 71, 67, null, 71, null,
+            73, 77, 80, 77, 73, 77, 80, 85,
+            78, null, 73, null, 66, null, null, null,
+        ],
+        lead: { wave: 'sawtooth', level: 0.09, length: 0.13, brightness: 1700 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {
@@ -5523,6 +5550,37 @@ export class Sound {
         bubble.connect(envelope(at, 0.01, 0.18 * volume, 0.09)).connect(this.sfxBus);
         bubble.start(at);
         bubble.stop(at + 0.11);
+    }
+
+    // Farm World's sprinkler (Level 155 on): a hissing spray of water with
+    // the quick "tch-tch-tch" of a garden sprinkler's head, for `length`
+    // seconds. A sound effect, so the Sound effects switch turns it off.
+    // volume: by how near the sprinkler is.
+    sprinkle(volume = 1, length = 1.5) {
+        if (!this.settings.sfx || !this.ctx || volume <= 0.01) return;
+        this.onEvent('sprinkle');
+        const t = this.ctx.currentTime + 0.01;
+        const hissFilter = this.ctx.createBiquadFilter();
+        hissFilter.type = 'bandpass';
+        hissFilter.frequency.value = 3200;
+        hissFilter.Q.value = 0.7;
+        const hiss = this.ctx.createGain();
+        hiss.gain.setValueAtTime(0.0001, t);
+        hiss.gain.exponentialRampToValueAtTime(0.28 * volume, t + 0.15);
+        hiss.gain.setValueAtTime(0.28 * volume, t + length - 0.2);
+        hiss.gain.exponentialRampToValueAtTime(0.0001, t + length);
+        this.noiseSource(t, length + 0.05).connect(hissFilter).connect(hiss).connect(this.sfxBus);
+        // The ticking: short bright bursts about 9 times a second
+        for (let at = t + 0.05; at < t + length - 0.05; at += 0.11) {
+            const f = this.ctx.createBiquadFilter();
+            f.type = 'highpass';
+            f.frequency.value = 2500;
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.0001, at);
+            g.gain.exponentialRampToValueAtTime(0.35 * volume, at + 0.005);
+            g.gain.exponentialRampToValueAtTime(0.0001, at + 0.04);
+            this.noiseSource(at, 0.05).connect(f).connect(g).connect(this.sfxBus);
+        }
     }
 
     // Farm World's grumpy goat (Level 153 on): a low, cross "mehhh" with a
