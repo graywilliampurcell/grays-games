@@ -4145,6 +4145,33 @@ const TUNES = {
         ],
         lead: { wave: 'triangle', level: 0.2, length: 0.24, brightness: 1800 },
     },
+    // Level 152 (mud puddles): mysterious, just a teeny tiny bit spooky, and
+    // adventurous, acting out the mud: slow and squishy. A minor at 80 bpm,
+    // a soft, long sine lead whose notes run into each other. It starts by
+    // oozing up and back a half step (A, B-flat, A) like a boot stuck in
+    // mud, sinks over a strange B-flat major bar (the teeny tiny bit spooky
+    // part), then climbs boldly up to a high G (setting out again), oozes
+    // again up high, leans on a G-sharp over E major and ends with a low
+    // "plop".
+    farmmud: {
+        tempo: 80,
+        bars: [[45, 'min'], [46, 'maj'], [43, 'maj'], [45, 'min'], [41, 'maj'], [46, 'maj'], [40, 'maj'], [45, 'min']],
+        bass: [0, null, null, null, 7, null, null, null],
+        bassLength: 0.5,
+        stabs: [4],
+        stabLevel: 0.03,
+        melody: [
+            69, null, null, 70, 69, null, null, null,
+            70, null, 69, null, 65, null, null, null,
+            67, null, 71, null, 74, null, 79, null,
+            76, null, null, 75, 76, null, null, null,
+            69, null, null, 70, 69, null, 72, null,
+            74, null, null, 73, 74, null, 77, null,
+            76, null, 75, null, 71, null, 68, null,
+            69, null, null, null, null, null, 57, null,
+        ],
+        lead: { wave: 'sine', level: 0.24, length: 0.6, brightness: 1200 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {
@@ -5410,6 +5437,38 @@ export class Sound {
         sprinkle.Q.value = 0.7;
         const at = t + 0.12;
         this.noiseSource(at, 0.65).connect(sprinkle).connect(envelope(at, 0.08, 0.08, 0.6)).connect(this.sfxBus);
+    }
+
+    // Farm World's mud puddle (Level 152 on): a wet "squish" as a boot sinks
+    // in, with a little bubble popping. A sound effect, so the Sound effects
+    // switch turns it off. volume 1 stepping in, softer while wading.
+    squish(volume = 1) {
+        if (!this.settings.sfx || !this.ctx) return;
+        this.onEvent('squish');
+        const t = this.ctx.currentTime + 0.01;
+        const envelope = (at, attack, peak, length) => {
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.0001, at);
+            g.gain.exponentialRampToValueAtTime(peak, at + attack);
+            g.gain.exponentialRampToValueAtTime(0.0001, at + length);
+            return g;
+        };
+        // The squelch: muffled noise through a filter that closes fast
+        const body = this.ctx.createBiquadFilter();
+        body.type = 'lowpass';
+        body.frequency.setValueAtTime(1400, t);
+        body.frequency.exponentialRampToValueAtTime(260, t + 0.22);
+        body.Q.value = 6;
+        this.noiseSource(t, 0.28).connect(body).connect(envelope(t, 0.02, 0.6 * volume, 0.26)).connect(this.sfxBus);
+        // The bubble: a little "blup" sliding up
+        const at = t + 0.12;
+        const bubble = this.ctx.createOscillator();
+        bubble.type = 'sine';
+        bubble.frequency.setValueAtTime(180, at);
+        bubble.frequency.exponentialRampToValueAtTime(520, at + 0.07);
+        bubble.connect(envelope(at, 0.01, 0.18 * volume, 0.09)).connect(this.sfxBus);
+        bubble.start(at);
+        bubble.stop(at + 0.11);
     }
 
     // A robot arm pushing you off its belt: a hollow metal "clonk"

@@ -54,6 +54,25 @@ let wasInCurrent = null;
 const BOUNCE_TIME = 1.2;
 const BOUNCE_HEIGHT = 2.5;
 let wasOnMarshmallow = null;
+// Farm World mud: were you in a mud puddle last frame, and time to the next squelch
+let wasInMud = false;
+let mudStep = 0;
+const MUD_STEP_TIME = 0.5;
+function updateMudSquish(inMud, deltaTime) {
+    if (inMud && !wasInMud) {
+        sound.squish(1);
+        mudStep = MUD_STEP_TIME;
+        testHooks?.emit('mud');
+    } else if (inMud) {
+        const moving = Math.hypot(player.velocity.x, player.velocity.z) > 0.3;
+        mudStep -= deltaTime;
+        if (mudStep <= 0 && moving) {
+            sound.squish(0.6);
+            mudStep = MUD_STEP_TIME;
+        }
+    }
+    wasInMud = inMud;
+}
 // Pirate Ship World (Level 121 on): walking off an edge into the water, you
 // fall all the way down to the sea (WATER_FALL_TIME), splash, and see the
 // splash for SPLASH_SEE_TIME before "Ouch! Splash! Back to the start."
@@ -752,7 +771,11 @@ function step(deltaTime) {
     if (maze.fireflies?.length) updateFireflies(deltaTime);
     // Sticky caramel (Level 52 on): half speed while on it, normal as soon as you're off
     updateSleepy(deltaTime);
-    player.sticky = (maze.onCaramel(player.position) ? CARAMEL_SPEED : 1) * (sleepyLeft > 0 ? SLEEPY_SPEED : 1);
+    const onSticky = maze.onCaramel(player.position);
+    player.sticky = (onSticky ? CARAMEL_SPEED : 1) * (sleepyLeft > 0 ? SLEEPY_SPEED : 1);
+    // Farm World's mud puddles (Level 152 on): a squish as you step in, and
+    // a softer squelch every step while you wade through
+    if (maze.theme.farm) updateMudSquish(onSticky, deltaTime);
     // Marshmallow (Level 52 on): stepping onto one bounces you over the
     // chocolate river in one arc, landing safely on the far bank
     if (!player.shove) {
@@ -1167,6 +1190,7 @@ function backToStart() {
     showSleepy(false);
     player.resetTo(maze.getStartPosition(), maze.getStartYaw());
     player.sticky = 1;
+    wasInMud = false;
     player.carried = false;
     wasOnMarshmallow = null;
     maze.resetPlatform();

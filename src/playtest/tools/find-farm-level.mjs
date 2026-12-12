@@ -3,6 +3,7 @@
 // find-mushroom-level.mjs (Levels 141-150), at 15 x 15.
 //
 //   SEEDS=40 node tools/find-farm-level.mjs level151 40 1510000   # welcome to the Farm: no traps, every dead end 3 deep
+//   SEEDS=40 node tools/find-farm-level.mjs level152 40 1520000   # mud puddles: two mud puddles on the path
 //
 // Arguments: rule, [dead ends], [first seed]; SEEDS=n sets how many seeds to
 // try. Run many first seeds in parallel.
@@ -19,6 +20,8 @@ import { LEVELS } from '../js/levels.js';
 const RULES = {
     // Welcome to the Farm: a gentle maze, no traps, every dead end 3 deep
     level151: { name: 'Level 151', depth: 3, deadEnds: 40, straight: 0.5, relink: true, prune: true, placeTries: 40 },
+    // Mud puddles: exactly two mud puddles ('C', caramel rules) on the path
+    level152: { name: 'Level 152', depth: 3, deadEnds: 40, straight: 0.5, relink: true, prune: true, placeTries: 40, caramelPath: 2 },
 };
 const rule = RULES[process.argv[2]];
 if (!rule) {

@@ -258,6 +258,40 @@ function caramelTexture() {
     return texture;
 }
 
+// Farm World's mud puddle: wet, dark brown mud with lighter squishy lumps,
+// wet shiny streaks and a few boot prints
+function mudTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const g = canvas.getContext('2d');
+    const base = g.createRadialGradient(64, 64, 8, 64, 64, 92);
+    base.addColorStop(0, '#5a3a22');
+    base.addColorStop(1, '#3e2614');
+    g.fillStyle = base;
+    g.fillRect(0, 0, 128, 128);
+    let r = 1521;
+    const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 26; i++) {
+        g.fillStyle = random() < 0.5 ? 'rgba(120,82,48,0.55)' : 'rgba(40,24,12,0.5)';
+        g.beginPath();
+        g.ellipse(random() * 128, random() * 128, 4 + random() * 10, 3 + random() * 6, random() * Math.PI, 0, Math.PI * 2);
+        g.fill();
+    }
+    g.fillStyle = 'rgba(30,18,8,0.6)';
+    for (const [x, y, a] of [[38, 30, 0.3], [52, 58, 0.3], [80, 84, 0.2], [94, 108, 0.2]]) {
+        g.beginPath();
+        g.ellipse(x, y, 5, 9, a, 0, Math.PI * 2);
+        g.fill();
+    }
+    g.fillStyle = 'rgba(235,215,190,0.35)';
+    for (const [x, y, rx, ry] of [[34, 20, 12, 3], [88, 58, 15, 4], [22, 96, 9, 3], [104, 30, 7, 2]]) {
+        g.beginPath();
+        g.ellipse(x, y, rx, ry, -0.4, 0, Math.PI * 2);
+        g.fill();
+    }
+    return new THREE.CanvasTexture(canvas);
+}
+
 // Underwater World walls: a colorful coral reef. Lumpy blobs and branching
 // fingers of coral in pink, orange, purple and yellow over a warm base.
 function coralTexture(width, height, seed) {
@@ -8209,9 +8243,13 @@ export class Maze {
     }
 
     // Sticky caramel spots: a glossy golden puddle over each caramel cell,
-    // with a few gooey blobs on top
+    // with a few gooey blobs on top. In Farm World (Level 152 on) the same
+    // spot is a brown, squishy mud puddle with wet lumps of mud on top.
     createCaramelSpots() {
-        const material = new THREE.MeshStandardMaterial({ map: caramelTexture(), roughness: 0.15, metalness: 0.15, emissive: 0x6a3a00, emissiveIntensity: 0.35 });
+        const farm = this.theme.farm;
+        const material = farm
+            ? new THREE.MeshStandardMaterial({ map: mudTexture(), roughness: 0.35, metalness: 0.05 })
+            : new THREE.MeshStandardMaterial({ map: caramelTexture(), roughness: 0.15, metalness: 0.15, emissive: 0x6a3a00, emissiveIntensity: 0.35 });
         const geometry = new THREE.BoxGeometry(1.002, 0.04, 1.002);
         for (const k of this.caramelBlocks) {
             const [x, z] = k.split(',').map(Number);
@@ -8220,11 +8258,13 @@ export class Maze {
             patch.receiveShadow = true;
             this.root.add(patch);
         }
-        const blobMaterial = new THREE.MeshStandardMaterial({ color: 0xe0961f, roughness: 0.1, metalness: 0.2, emissive: 0x5a2e00, emissiveIntensity: 0.3 });
+        const blobMaterial = farm
+            ? new THREE.MeshStandardMaterial({ color: 0x4a2f1a, roughness: 0.3, metalness: 0.05 })
+            : new THREE.MeshStandardMaterial({ color: 0xe0961f, roughness: 0.1, metalness: 0.2, emissive: 0x5a2e00, emissiveIntensity: 0.3 });
         let r = 53;
         const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
         for (const k of this.caramelBlocks) {
-            if (random() < 0.4) continue;
+            if (random() < (farm ? 0.2 : 0.4)) continue;
             const [x, z] = k.split(',').map(Number);
             const size = 0.12 + random() * 0.14;
             const blob = new THREE.Mesh(new THREE.SphereGeometry(size, 12, 8), blobMaterial);
