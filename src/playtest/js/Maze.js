@@ -1229,6 +1229,17 @@ const SNOWMAN_WINDUP = 0.5;
 const SNOWMAN_OFFSET = 1.25;
 const snowmanStartTimer = (index) => SNOWMAN_THROW_TIME - (index % 2) * SNOWMAN_OFFSET;
 
+// Farm World's grumpy goat (Level 153 on): he walks back and forth along a
+// straight hallway ('q' blocks, 5 corridor cells long) that the path crosses
+// in its middle cell. End to end at GOAT_SPEED (about half walking speed,
+// which tops out near 7.5), then he waits GOAT_WAIT seconds at the end,
+// turns round and walks back, forever, on a fixed cycle (the game step, so
+// he freezes while paused; resets to the start don't touch it). He fills the
+// hallway's width, GOAT_LENGTH along it: touching him is "Ouch!".
+const GOAT_SPEED = 3.75;
+const GOAT_WAIT = 1.0;
+const GOAT_LENGTH = 1.9;
+
 // Ice World's thin ice (Level 73 on): one corridor cell of dark, cracked ice
 // on the path. Once any part of you has been on it for THIN_ICE_TIME seconds
 // in a row it breaks (back to the start); stepping off starts the count again.
@@ -2799,6 +2810,8 @@ export class Maze {
         // Thick fog ('g' blocks: a straight stretch of the correct path;
         // Sky World, Level 134 on)
         const fogBlocks = [];
+        // A grumpy goat's hallway ('q' blocks; Farm World, Level 153 on)
+        const goatBlocks = [];
         for (let x = 0; x < this.width; x++) {
             this.grid[x] = [];
             for (let z = 0; z < this.depth; z++) {
@@ -2839,6 +2852,7 @@ export class Maze {
                 if (windBlocks[ch]) windBlocks[ch].push({ x, z });
                 if (ch === 'k') trampolineCells.push({ x, z });
                 if (ch === 'g') fogBlocks.push({ x, z });
+                if (ch === 'q') goatBlocks.push({ x, z });
             }
         }
         this.currents = [];
@@ -2941,6 +2955,20 @@ export class Maze {
             return t;
         });
         this.snowmen = groupBlocks([...hallBlocks, ...snowmanBlocks]).map((blocks, index) => this.setUpSnowman(blocks, snowmanBlocks, hallTargets, index));
+        // Each grumpy goat walks its own hallway, from its west or north end first
+        this.goats = groupBlocks(goatBlocks).map((blocks) => {
+            const xs = blocks.map((b) => b.x);
+            const zs = blocks.map((b) => b.z);
+            const g = { minX: Math.min(...xs), maxX: Math.max(...xs) + 1, minZ: Math.min(...zs), maxZ: Math.max(...zs) + 1, time: 0 };
+            g.alongX = g.maxX - g.minX > g.maxZ - g.minZ;
+            g.lo = (g.alongX ? g.minX : g.minZ) + GOAT_LENGTH / 2;
+            g.hi = (g.alongX ? g.maxX : g.maxZ) - GOAT_LENGTH / 2;
+            g.walkTime = (g.hi - g.lo) / GOAT_SPEED;
+            g.cycle = 2 * (g.walkTime + GOAT_WAIT);
+            g.center = new THREE.Vector3((g.minX + g.maxX) / 2, 0, (g.minZ + g.maxZ) / 2);
+            this.goatPose(g);
+            return g;
+        });
         // How you hear each snowman (Gray, 2026-10-16): how far every floor
         // block is from his hallway along the corridors, and, like a steam
         // vent, his start side (every block reachable from the start without
@@ -3252,6 +3280,7 @@ export class Maze {
         for (const w of this.winds) this.createWind(w);
         for (const t of this.trampolines) this.createTrampoline(t);
         for (const f of this.fogs) this.createFog(f);
+        for (const g of this.goats) this.createGoat(g);
         this.scene.add(this.root);
     }
 
@@ -9767,6 +9796,144 @@ export class Maze {
             cloud.position.x += dt * 1.2;
             if (cloud.position.x > this.farmCenter.x + 260) cloud.position.x = this.farmCenter.x - 260;
         }
+    }
+
+    // Where a goat is at its time in the cycle: s (its middle along the
+    // hallway), which way it faces (1 toward hi, -1 toward lo), its turn
+    // (0..1 while it turns round at an end) and whether it's walking
+    goatPose(g) {
+        const t = ((g.time % g.cycle) + g.cycle) % g.cycle;
+        const w = g.walkTime;
+        let s, facing, turn = 0, walking = false;
+        if (t < w) {
+            s = g.lo + (g.hi - g.lo) * (t / w); facing = 1; walking = true;
+        } else if (t < w + GOAT_WAIT) {
+            s = g.hi; facing = 1; turn = (t - w) / GOAT_WAIT;
+        } else if (t < 2 * w + GOAT_WAIT) {
+            s = g.hi - (g.hi - g.lo) * ((t - w - GOAT_WAIT) / w); facing = -1; walking = true;
+        } else {
+            s = g.lo; facing = -1; turn = (t - 2 * w - GOAT_WAIT) / GOAT_WAIT;
+        }
+        Object.assign(g, { s, facing, turn, walking });
+        return g;
+    }
+
+    // Is any part of a circle `radius` round `point` touching the goat? He
+    // fills the hallway's width and reaches GOAT_LENGTH / 2 each way from s.
+    goatTouches(g, point, radius) {
+        const box = g.alongX
+            ? { minX: g.s - GOAT_LENGTH / 2, maxX: g.s + GOAT_LENGTH / 2, minZ: g.minZ, maxZ: g.maxZ }
+            : { minX: g.minX, maxX: g.maxX, minZ: g.s - GOAT_LENGTH / 2, maxZ: g.s + GOAT_LENGTH / 2 };
+        const dx = Math.max(box.minX - point.x, 0, point.x - box.maxX);
+        const dz = Math.max(box.minZ - point.z, 0, point.z - box.maxZ);
+        return Math.hypot(dx, dz) < radius;
+    }
+
+    // Walk every goat on (only while playing) and say what happened:
+    // [{ goat, event: 'bleat' | 'bump' }]. He bleats as he stops at an end.
+    updateGoats(dt, point, radius) {
+        const events = [];
+        for (const g of this.goats) {
+            const before = g.walking;
+            g.time += dt;
+            this.goatPose(g);
+            if (before && !g.walking) events.push({ goat: g, event: 'bleat' });
+            if (point && this.goatTouches(g, point, radius)) events.push({ goat: g, event: 'bump' });
+            this.showGoat(g);
+        }
+        return events;
+    }
+
+    // A big, woolly, grumpy goat: a fat cream body, four stomping legs with
+    // dark hooves, a grey head with a beard, cross eyebrows, yellow eyes and
+    // big curly horns sticking out to the sides, so he fills the hallway
+    createGoat(g) {
+        const group = new THREE.Group();
+        const body = new THREE.Group();
+        group.add(body);
+        const wool = new THREE.MeshStandardMaterial({ color: 0xece4d2, roughness: 1 });
+        const face = new THREE.MeshStandardMaterial({ color: 0xb9b2a6, roughness: 0.9 });
+        const dark = new THREE.MeshStandardMaterial({ color: 0x2b2622, roughness: 0.8 });
+        const horn = new THREE.MeshStandardMaterial({ color: 0x8a7458, roughness: 0.7 });
+        const trunk = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), wool);
+        trunk.scale.set(0.85, 0.6, 1.0);
+        trunk.position.y = 1.25;
+        body.add(trunk);
+        // Woolly tufts on his back and sides
+        for (const [x, y, z, r] of [[0, 1.8, 0.3, 0.4], [0, 1.8, -0.4, 0.42], [0.6, 1.45, 0, 0.38], [-0.6, 1.45, 0, 0.38], [0.5, 1.5, -0.6, 0.33], [-0.5, 1.5, 0.6, 0.33]]) {
+            const tuft = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), wool);
+            tuft.position.set(x, y, z);
+            body.add(tuft);
+        }
+        const legs = [];
+        for (const [x, z] of [[0.42, 0.55], [-0.42, 0.55], [0.42, -0.55], [-0.42, -0.55]]) {
+            const hip = new THREE.Group();
+            hip.position.set(x, 0.95, z);
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.8, 8), face);
+            leg.position.y = -0.45;
+            const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.16, 8), dark);
+            hoof.position.y = -0.87;
+            hip.add(leg, hoof);
+            body.add(hip);
+            legs.push(hip);
+        }
+        const head = new THREE.Group();
+        head.position.set(0, 1.75, 1.05);
+        head.rotation.x = 0.25;
+        const skull = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.6, 0.8), face);
+        const snout = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.42, 0.35), face);
+        snout.position.set(0, -0.12, 0.5);
+        const nose = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.05), dark);
+        nose.position.set(0, -0.02, 0.69);
+        const beard = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.5, 8), new THREE.MeshStandardMaterial({ color: 0xf4efe4, roughness: 1 }));
+        beard.rotation.x = Math.PI;
+        beard.position.set(0, -0.5, 0.45);
+        head.add(skull, snout, nose, beard);
+        const eyeWhite = new THREE.MeshStandardMaterial({ color: 0xf2c94c, roughness: 0.5 });
+        for (const side of [-1, 1]) {
+            const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), eyeWhite);
+            eye.position.set(side * 0.27, 0.08, 0.3);
+            const pupil = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.035, 0.02), dark);
+            pupil.position.set(side * 0.3, 0.08, 0.38);
+            // Cross eyebrows, slanting down to the middle: grumpy
+            const brow = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.06), dark);
+            brow.position.set(side * 0.2, 0.22, 0.38);
+            brow.rotation.z = side * 0.45;
+            const ear = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.18), face);
+            ear.position.set(side * 0.45, 0.1, -0.15);
+            ear.rotation.z = side * -0.4;
+            head.add(eye, pupil, brow, ear);
+            // A big horn curling out and back from the top of his head
+            const curl = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.1, 8, 20, Math.PI * 1.5), horn);
+            curl.position.set(side * 0.62, 0.38, -0.25);
+            curl.rotation.y = Math.PI / 2;
+            curl.rotation.z = side > 0 ? 0 : Math.PI;
+            const root = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.5, 8), horn);
+            root.rotation.z = side * -1.2;
+            root.position.set(side * 0.35, 0.36, -0.2);
+            head.add(curl, root);
+        }
+        body.add(head);
+        const tail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.35, 8), wool);
+        tail.position.set(0, 1.65, -1.0);
+        tail.rotation.x = -2.2;
+        body.add(tail);
+        this.root.add(group);
+        Object.assign(g, { group, body, legs, head });
+        this.showGoat(g);
+    }
+
+    showGoat(g) {
+        if (!g.group) return;
+        g.group.position.set(g.alongX ? g.s : g.center.x, 0, g.alongX ? g.center.z : g.s);
+        // Facing along the hallway (his front is +z); turning round at an end
+        const heading = g.alongX ? (g.facing > 0 ? Math.PI / 2 : -Math.PI / 2) : (g.facing > 0 ? 0 : Math.PI);
+        g.group.rotation.y = heading + Math.PI * Math.min(1, Math.max(0, (g.turn - 0.3) / 0.6));
+        // Stomping: legs swing and he bobs as he walks; a grumpy head shake while he waits
+        const step = g.walking ? Math.sin(g.time * 9) : 0;
+        g.legs.forEach((leg, k) => { leg.rotation.x = (k === 0 || k === 3 ? 1 : -1) * step * 0.45; });
+        g.body.position.y = g.walking ? Math.abs(step) * 0.08 : 0;
+        g.head.rotation.y = g.walking ? 0 : Math.sin(g.time * 14) * 0.2 * Math.sin(Math.PI * g.turn);
     }
 
     // ---- Mushroom Forest World (Levels 141-150) ----

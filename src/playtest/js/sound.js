@@ -4172,6 +4172,34 @@ const TUNES = {
         ],
         lead: { wave: 'sine', level: 0.24, length: 0.6, brightness: 1200 },
     },
+    // Level 153 (the grumpy goat): mysterious, just a teeny tiny bit spooky,
+    // and adventurous, acting out the goat stomping back and forth. G minor
+    // at 96 bpm, a bass that stomps on every beat, root and fifth, back and
+    // forth, and a short square lead that stomps twice on each note as it
+    // climbs, then stomps straight back down (one trip down the hallway and
+    // back), stops dead for a
+    // grumpy low "meh" with a wobble, leans on a strange A-flat over the E-flat
+    // bar (the teeny tiny bit spooky part), then strides boldly up to a high
+    // D and stomps home.
+    farmgoat: {
+        tempo: 96,
+        bars: [[43, 'min'], [43, 'min'], [39, 'maj'], [38, 'maj'], [43, 'min'], [44, 'maj'], [38, 'maj'], [43, 'min']],
+        bass: [0, null, 7, null, 0, null, 7, null],
+        bassLength: 0.16,
+        stabs: [3, 7],
+        stabLevel: 0.03,
+        melody: [
+            67, 67, null, 70, 74, 74, null, 70,
+            67, null, 62, null, 67, null, null, null,
+            55, 56, 55, null, null, null, 62, null,
+            66, null, 69, null, 66, null, 62, null,
+            67, null, 70, null, 74, null, 72, 70,
+            68, null, null, 67, 68, null, 72, null,
+            74, null, 72, null, 69, null, 66, null,
+            67, null, 62, null, 55, null, null, null,
+        ],
+        lead: { wave: 'square', level: 0.11, length: 0.17, brightness: 1300 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {
@@ -5469,6 +5497,42 @@ export class Sound {
         bubble.connect(envelope(at, 0.01, 0.18 * volume, 0.09)).connect(this.sfxBus);
         bubble.start(at);
         bubble.stop(at + 0.11);
+    }
+
+    // Farm World's grumpy goat (Level 153 on): a low, cross "mehhh" with a
+    // shaky wobble, sliding down at the end. A sound effect, so the Sound
+    // effects switch turns it off. volume: by how near the goat is.
+    bleat(volume = 1) {
+        if (!this.settings.sfx || !this.ctx || volume <= 0.01) return;
+        this.onEvent('bleat');
+        const t = this.ctx.currentTime + 0.01;
+        const length = 0.75;
+        const voice = this.ctx.createOscillator();
+        voice.type = 'sawtooth';
+        voice.frequency.setValueAtTime(260, t);
+        voice.frequency.linearRampToValueAtTime(240, t + length * 0.7);
+        voice.frequency.exponentialRampToValueAtTime(170, t + length);
+        // The goat's shaky wobble: the pitch trembles about 9 times a second
+        const wobble = this.ctx.createOscillator();
+        wobble.frequency.value = 9;
+        const depth = this.ctx.createGain();
+        depth.gain.value = 14;
+        wobble.connect(depth).connect(voice.frequency);
+        // A nasal "eh" mouth shape
+        const mouth = this.ctx.createBiquadFilter();
+        mouth.type = 'bandpass';
+        mouth.frequency.value = 900;
+        mouth.Q.value = 2.5;
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.5 * volume, t + 0.05);
+        gain.gain.setValueAtTime(0.5 * volume, t + length * 0.6);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+        voice.connect(mouth).connect(gain).connect(this.sfxBus);
+        voice.start(t);
+        wobble.start(t);
+        voice.stop(t + length + 0.05);
+        wobble.stop(t + length + 0.05);
     }
 
     // A robot arm pushing you off its belt: a hollow metal "clonk"

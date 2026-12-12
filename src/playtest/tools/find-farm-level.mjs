@@ -4,6 +4,7 @@
 //
 //   SEEDS=40 node tools/find-farm-level.mjs level151 40 1510000   # welcome to the Farm: no traps, every dead end 3 deep
 //   SEEDS=40 node tools/find-farm-level.mjs level152 40 1520000   # mud puddles: two mud puddles on the path
+//   SEEDS=40 node tools/find-farm-level.mjs level153 39 1530000   # the grumpy goat: one goat hallway across the path
 //
 // Arguments: rule, [dead ends], [first seed]; SEEDS=n sets how many seeds to
 // try. Run many first seeds in parallel.
@@ -22,6 +23,11 @@ const RULES = {
     level151: { name: 'Level 151', depth: 3, deadEnds: 40, straight: 0.5, relink: true, prune: true, placeTries: 40 },
     // Mud puddles: exactly two mud puddles ('C', caramel rules) on the path
     level152: { name: 'Level 152', depth: 3, deadEnds: 40, straight: 0.5, relink: true, prune: true, placeTries: 40, caramelPath: 2 },
+    // The grumpy goat: exactly one goat hallway ('q' blocks), GOAT_CELLS
+    // corridor cells straight across the path, crossed by the path in its
+    // middle cell (in through one side wall, out through the opposite one).
+    // Its two 2-cell arms aren't wrong ways, so they don't count as dead ends.
+    level153: { name: 'Level 153', depth: 3, deadEnds: 39, straight: 0.5, relink: true, prune: true, placeTries: 40, goat: true },
 };
 const rule = RULES[process.argv[2]];
 if (!rule) {
@@ -40,7 +46,9 @@ const DEPTH = rule.depth;
 const PLATFORM_CELLS = rule.platformCells ?? 2; // a platform gap's length in corridor cells
 const TRENCH_CELLS = 4; // a trench bounce's trench is 4 corridor cells long
 const FIREFLY_CELLS = 4; // a bright firefly's hallway is 4 corridor cells long
-const PATH_LENGTH = COLS * ROWS - DEAD_ENDS * DEPTH - (rule.sneaky ? 3 : 0);
+const GOAT_CELLS = 5; // a grumpy goat's hallway is 5 corridor cells long, the path crossing its middle one
+const GOAT_ARM = (GOAT_CELLS - 1) / 2; // cells on each side of the path
+const PATH_LENGTH = COLS * ROWS - DEAD_ENDS * DEPTH - (rule.sneaky ? 3 : 0) - (rule.goat ? GOAT_CELLS - 1 : 0);
 const SEEDS = Number(process.env.SEEDS ?? 4000);
 const STEPS_PER_SEED = 200000;
 
@@ -122,6 +130,7 @@ function stillSplits(used, head, remaining) {
     const next = new Set(neighbours(head).map(key));
     let room = 0;
     let east = false;
+    let odd = 0;
     for (let i = 0; i < COLS; i++) for (let j = 0; j < ROWS; j++) {
         if (seen.has(`${i},${j}`)) continue;
         let size = 0;
@@ -136,7 +145,8 @@ function stillSplits(used, head, remaining) {
             if (c.i === COLS - 1) touchesEast = true;
             for (const n of neighbours(c)) if (!seen.has(key(n))) { seen.add(key(n)); stack.push(n); }
         }
-        if (reachable) { room += size; east ||= touchesEast; } else if (size % 3 !== 0) return false;
+        // (rule.goat: the goat's two arms can still take 2 cells out of up to two patches)
+        if (reachable) { room += size; east ||= touchesEast; } else if (size % 3 !== 0 && (!rule.goat || ++odd > 2)) return false;
     }
     return room >= remaining && (east || head.i === COLS - 1);
 }
@@ -184,6 +194,7 @@ function layPath(random) {
     function extend() {
         if (++steps > STEPS_PER_SEED) return false;
         const last = path[path.length - 1];
+        if (path.length === PATH_LENGTH && rule.goat) return last.i === COLS - 1 && (path.goats = goatOptions(path, used)).length > 0;
         if (path.length === PATH_LENGTH) return last.i === COLS - 1 && (DEPTH === 3 ? leftoverSplits(used) : leftoverPairs(used, path));
         if (COLS - 1 - last.i > PATH_LENGTH - path.length) return false;
         if (rule.prune && !stillSplits(used, last, PATH_LENGTH - path.length)) return false;
@@ -205,6 +216,23 @@ function layPath(random) {
         return false;
     }
     return extend() ? path : null;
+}
+
+// Where the goat's hallway can go (rule.goat): a path cell m in the middle
+// part of the path with the path straight through it (m - 1, m, m + 1), and
+// GOAT_ARM free cells straight out from it on both sides, across the path;
+// the cells left over after the hallway must still split into dead ends
+function goatOptions(path, used) {
+    const out = [];
+    for (let m = Math.ceil(path.length * 0.25); m <= Math.floor(path.length * 0.75); m++) {
+        const [a, b, c] = [path[m - 1], path[m], path[m + 1]];
+        if (step(a, b) !== step(b, c)) continue;
+        const across = b.i === a.i ? { di: 1, dj: 0 } : { di: 0, dj: 1 };
+        const arms = [1, -1].map((s) => [...Array(GOAT_ARM).keys()].map((d) => ({ i: b.i + s * (d + 1) * across.di, j: b.j + s * (d + 1) * across.dj })));
+        if (!arms.flat().every((x) => inside(x) && !used.has(key(x)))) continue;
+        if (leftoverSplits(new Set([...used, ...arms.flat().map(key)]))) out.push({ m, arms });
+    }
+    return out;
 }
 
 // Cover the leftover cells with chains DEPTH cells long whose first cell
@@ -277,6 +305,14 @@ function hang(path, random) {
     const isLeftover = new Set(leftover.map(key));
     let sneaky = null;
     let rest = leftover;
+    if (rule.goat) {
+        for (const goat of shuffle([...path.goats], random).slice(0, 24)) {
+            const hall = new Set(goat.arms.flat().map(key));
+            const chains = splitIntoDeadEnds(leftover.filter((c) => !hall.has(key(c))), onPath, random);
+            if (chains) return link(path, null, chains, onPath, random, goat);
+        }
+        return null;
+    }
     if (rule.sneaky) {
         const options = [];
         for (let index = 0; index < 3; index++) {
@@ -308,7 +344,7 @@ function hang(path, random) {
     return link(path, sneaky, chains, onPath, random);
 }
 
-function link(path, sneaky, chains, onPath, random) {
+function link(path, sneaky, chains, onPath, random, goat = null) {
     const roots = chains.map((chain) => shuffle(neighbours(chain[0]).filter((n) => onPath.has(key(n))), random)[0]);
     const links = [];
     for (let i = 0; i < COLS; i++) {
@@ -329,7 +365,9 @@ function link(path, sneaky, chains, onPath, random) {
         link(chain[0], roots[c]);
         for (let k = 1; k < chain.length; k++) link(chain[k - 1], chain[k]);
     });
-    return { links, sneaky, chains, roots: roots.map((r) => onPath.get(key(r))) };
+    // The goat's hallway: straight out from the path cell on both sides
+    if (goat) for (const arm of goat.arms) [path[goat.m], ...arm].forEach((c, k, all) => k && link(all[k - 1], c));
+    return { links, sneaky, chains, goat, roots: roots.map((r) => onPath.get(key(r))) };
 }
 
 // Place the path obstacles: gaps and belts, with the spacing rule. Each
@@ -344,6 +382,8 @@ function place(path, hung, random) {
     if (hung.sneaky) spans.push([hung.sneaky.index, hung.sneaky.index]);
     const fits = (span) => spans.every((s) => apart(s, span));
     const out = { rivers: [], belts: [], armBelts: [], platforms: [], slippery: [], caramel: [] };
+    // The goat's hallway is one obstacle on the path, at its middle cell
+    if (hung.goat) spans.push([hung.goat.m, hung.goat.m]);
     // Platform gaps (Level 17's): PLATFORM_CELLS plain path cells from g,
     // straight from g - 1 to g + PLATFORM_CELLS, in the middle part of the path
     const last = PLATFORM_CELLS - 1;
@@ -753,8 +793,12 @@ for (let seed = FIRST_SEED; seed < FIRST_SEED + SEEDS && !best; seed++) {
     // armBelts, each try also hangs the dead ends off new path cells (so a
     // long hallway can be left clear)
     for (let t = 0; t < (rule.placeTries ?? 1) && !best; t++) {
-        if (t > 0 && (rule.armBelts || rule.relink)) hung = link(path, hung.sneaky, hung.chains, onPath, random);
-        const { solution, deadEnds, maxBranchDepth } = analyzeMaze(hung.links, startCell, exitCell);
+        if (t > 0 && (rule.armBelts || rule.relink)) hung = link(path, hung.sneaky, hung.chains, onPath, random, hung.goat);
+        const analysis = analyzeMaze(hung.links, startCell, exitCell);
+        const { solution, maxBranchDepth } = analysis;
+        // (the goat's arm ends aren't wrong ways)
+        const armEnds = new Set((hung.goat?.arms ?? []).map((arm) => key(arm[arm.length - 1])));
+        const deadEnds = analysis.deadEnds.filter((d) => !armEnds.has(key(d)));
         if (solution.length !== PATH_LENGTH || deadEnds.length !== DEAD_ENDS + (rule.sneaky ? 1 : 0)) { fail('count'); break; }
         if (maxBranchDepth !== (rule.sneaky ? Math.max(3, DEPTH) : DEPTH)) { fail('depth'); break; }
         if (!deadEnds.every((d) => d.depth === DEPTH || (rule.sneaky && d.depth === 3))) break;
@@ -790,6 +834,7 @@ placed.platforms.forEach((g, n) => {
     for (const b of gapBlocks([path[g], path[g + cells - 1]])) put(b, trench ? 'b' : (rule.fast ?? []).includes(platformOrder.indexOf(g)) || (rule.gaps && plank) ? 'F' : 'O');
 });
 for (const c of placed.caramel) for (const b of gapBlocks([path[c]])) put(b, 'C');
+if (hung.goat) for (const b of gapBlocks(hung.goat.arms.map((arm) => arm[arm.length - 1]))) put(b, 'q');
 const WIND_LETTERS = { '1,0': '>', '-1,0': '<', '0,1': 'v', '0,-1': '^' };
 const windLetter = (w) => {
     const [dx, dz] = step(path[w], path[w + 1]).split(',').map(Number);
@@ -885,6 +930,7 @@ placed.geysers.forEach((k) => console.log(`${rule.trapdoors ? 'trapdoor' : 'lava
 placed.snowmen.forEach((h) => console.log(`snowman: hallway path cells ${h + 1}-${h + SNOWMAN_CELLS} heading ${dir(h + 1)}, path turns ${dir(h + SNOWMAN_CELLS)} out of its last cell`));
 placed.fireflies.forEach((h) => console.log(`bright firefly: hallway path cells ${h + 1}-${h + FIREFLY_CELLS} heading ${dir(h + 1)}, firefly in ${key(path[h + FIREFLY_CELLS - 1])}, path turns ${dir(h + FIREFLY_CELLS)} out of it`));
 placed.thinIce.forEach((n) => console.log(`thin ice: path cell ${n + 1} (${key(path[n])}), heading ${dir(n)}`));
+if (hung.goat) console.log(`grumpy goat: hallway ${key(hung.goat.arms[0][GOAT_ARM - 1])} .. ${key(hung.goat.arms[1][GOAT_ARM - 1])} across path cell ${hung.goat.m + 1} (${key(path[hung.goat.m])}), path heading ${dir(hung.goat.m)}`);
 if (placed.caramel.length) console.log(`caramel on the path: cells ${[...placed.caramel].sort((a, b) => a - b).map((c) => `${c + 1} (${key(path[c])}, heading ${dir(c)})`).join(', ')}`);
 placed.winds.forEach((w) => console.log(`windy hallway: path cells ${w + 1}-${w + (rule.windCells ?? 4)} (${key(path[w])} ${key(path[w + (rule.windCells ?? 4) - 1])}), walked heading ${dir(w + 1)}, wind '${windLetter(w)}' ${rule.windAgainst ? 'against you' : 'with you'}`));
 placed.fogs.forEach((f) => console.log(`thick fog: path cells ${f + 1}-${f + (rule.fogCells ?? 3)} (${key(path[f])} ${key(path[f + (rule.fogCells ?? 3) - 1])}), walked heading ${dir(f + 1)}, wrong ways off it: ${hung.roots.filter((at) => at >= f && at < f + (rule.fogCells ?? 3)).length}`));

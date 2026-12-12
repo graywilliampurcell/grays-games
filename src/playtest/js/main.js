@@ -135,6 +135,8 @@ const SWOOSH_HEAR_DISTANCE = 20;
 let atLockedDoor = false;
 // How far away an erupting lava geyser can be heard (it gets quieter with distance)
 const GEYSER_HEAR_DISTANCE = 24;
+// Farm World's grumpy goat: how far away you can hear him bleat
+const GOAT_HEAR_DISTANCE = 24;
 // How far away a trapdoor's warning rumble can be heard
 const TRAPDOOR_HEAR_DISTANCE = 16;
 // A backward belt (Robot Factory World, Level 82 on) flings you back to the
@@ -662,6 +664,21 @@ function step(deltaTime) {
             testHooks?.emit('spike', { what: 'geyser' });
             sound.ouch();
             showMessage('Ouch! The lava geyser sent you back to the start.');
+        }
+    }
+    // Grumpy goats (Farm World, Level 153 on): each walks his hallway back
+    // and forth on a fixed cycle and bleats as he stops at an end. Bumping
+    // into him sends you back to the start.
+    for (const { goat, event } of maze.updateGoats?.(deltaTime, escaped ? null : player.position, player.radius) ?? []) {
+        if (event === 'bleat') {
+            sound.bleat(Math.max(0, 1 - horizontalDistance(player.position, goat.alongX ? { x: goat.s, z: goat.center.z } : { x: goat.center.x, z: goat.s }) / GOAT_HEAR_DISTANCE));
+            testHooks?.emit('goat', { what: 'bleat' });
+        }
+        if (event === 'bump' && !escaped && !player.carried) {
+            backToStart();
+            testHooks?.emit('spike', { what: 'goat' });
+            sound.ouch();
+            showMessage('Ouch! The grumpy goat bumped you. Back to the start.');
         }
     }
     // Trapdoors (Desert Pyramid World, Level 104 on): each one is shut for a
