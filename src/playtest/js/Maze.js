@@ -2404,6 +2404,34 @@ function cornRowsTexture(size, seed) {
     return texture;
 }
 
+// Farm World's hay bale: golden straw, lots of short pale and dark
+// stalks lying every which way
+function strawTexture(size, seed) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#d9b44a';
+    g.fillRect(0, 0, size, size);
+    let r = seed;
+    const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    for (let k = 0; k < size * size / 10; k++) {
+        const shade = random() * 70 - 35;
+        g.strokeStyle = `rgba(${225 + shade},${185 + shade},${80 + shade * 0.6},0.8)`;
+        g.lineWidth = 1 + random();
+        const x = random() * size;
+        const y = random() * size;
+        const a = (random() - 0.5) * 1.2;
+        const l = 4 + random() * 8;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
+        g.stroke();
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    return texture;
+}
+
 // Farm World: a barn wall's color and a fence's color (the walls' boards
 // are tinted with them, see farmBoardTexture)
 const BARN_RED = 0xb8342a;
@@ -9146,6 +9174,10 @@ export class Maze {
     createTrampoline(t) {
         const group = new THREE.Group();
         group.position.copy(t.center);
+        if (this.theme.farm) {
+            this.createHayBale(t, group);
+            return;
+        }
         const puff = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xe8f0ff, emissiveIntensity: 0.35 });
         const shade = new THREE.MeshStandardMaterial({ color: 0xc8d8f0, roughness: 1, emissive: 0x8090b0, emissiveIntensity: 0.2 });
         const cushion = new THREE.Group();
@@ -9178,6 +9210,81 @@ export class Maze {
         const matrix = new THREE.Matrix4();
         walls.forEach(([x, z], k) => wallMesh.setMatrixAt(k, matrix.makeTranslation(x + 0.5, this.height / 2, z + 0.5)));
         view.add(wallMesh);
+        const map = grassTexture(256, 151);
+        map.wrapS = map.wrapT = THREE.RepeatWrapping;
+        map.repeat.set((hi.x - lo.x + 1) / 8, (hi.z - lo.z + 1) / 8);
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(hi.x - lo.x + 1, hi.z - lo.z + 1), new THREE.MeshStandardMaterial({ map, roughness: 1 }));
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.set((lo.x + hi.x + 1) / 2, 0.001, (lo.z + hi.z + 1) / 2);
+        floor.receiveShadow = true;
+        view.add(floor);
+        view.visible = false;
+        this.root.add(view);
+        t.viewGroup = view;
+    }
+
+    // Farm World's hay bale bounce (Level 154 on): a big, bouncy golden
+    // hay bale filling the floor of its corridor cell, tied with two red
+    // twine bands, in front of the wooden fence it bounces you over. It
+    // squishes like the cloud trampoline. Plus the same view from the air:
+    // its cell, the fence and the landing cell beyond.
+    createHayBale(t, group) {
+        const straw = strawTexture(128, 154);
+        straw.repeat.set(2, 1);
+        const hay = new THREE.MeshStandardMaterial({ map: straw, roughness: 1 });
+        const ends = new THREE.MeshStandardMaterial({ map: strawTexture(128, 155), color: 0xe8d090, roughness: 1 });
+        const twine = new THREE.MeshStandardMaterial({ color: 0xa8322a, roughness: 0.8 });
+        const cushion = new THREE.Group();
+        const height = 0.7;
+        const bale = new THREE.Mesh(new THREE.BoxGeometry(2.5, height, 2.5), [ends, ends, hay, hay, hay, hay]);
+        bale.position.y = height / 2;
+        cushion.add(bale);
+        // Twine round the bale, across the way you bounce
+        const across = t.dir.x !== 0;
+        for (const offset of [-0.6, 0.6]) {
+            const band = new THREE.Mesh(new THREE.BoxGeometry(across ? 0.06 : 2.54, height + 0.04, across ? 2.54 : 0.06), twine);
+            band.position.set(across ? offset : 0, height / 2, across ? 0 : offset);
+            cushion.add(band);
+        }
+        // A few loose stalks sticking out of the top
+        let r = 154;
+        const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+        const stalk = new THREE.MeshStandardMaterial({ color: 0xf0d070, roughness: 1 });
+        for (let k = 0; k < 14; k++) {
+            const piece = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.35 + random() * 0.25), stalk);
+            piece.position.set((random() - 0.5) * 2.2, height + 0.01, (random() - 0.5) * 2.2);
+            piece.rotation.set(0.2 * (random() - 0.5), random() * Math.PI, 0.25);
+            cushion.add(piece);
+        }
+        group.add(cushion);
+        group.traverse((o) => { o.castShadow = true; o.receiveShadow = true; });
+        this.root.add(group);
+        t.object = group;
+        t.cushion = cushion;
+        // The view from the air: the two cells, the fence and the walls round them
+        const lo = { x: Math.min(t.x, t.x + 4 * t.dir.x) - 2, z: Math.min(t.z, t.z + 4 * t.dir.z) - 2 };
+        const hi = { x: Math.max(t.x, t.x + 4 * t.dir.x) + 2, z: Math.max(t.z, t.z + 4 * t.dir.z) + 2 };
+        const walls = [];
+        for (let x = lo.x; x <= hi.x; x++) for (let z = lo.z; z <= hi.z; z++) if (this.grid[x]?.[z] === 1) walls.push([x, z]);
+        const view = new THREE.Group();
+        const wallMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, this.height, 1), this.wallMaterial, walls.length);
+        const fences = walls.filter(([x, z]) => !this.isBarnWall(x, z));
+        const pickets = new THREE.InstancedMesh(new THREE.ConeGeometry(0.36, 0.45, 4), new THREE.MeshStandardMaterial({ color: FENCE_BROWN, roughness: 0.9 }), Math.max(1, fences.length * 2));
+        const matrix = new THREE.Matrix4();
+        walls.forEach(([x, z], k) => {
+            wallMesh.setMatrixAt(k, matrix.makeTranslation(x + 0.5, this.height / 2, z + 0.5));
+            wallMesh.setColorAt(k, new THREE.Color(this.isBarnWall(x, z) ? BARN_RED : FENCE_BROWN));
+        });
+        let n = 0;
+        for (const [x, z] of fences) {
+            for (const [dx, dz] of [[0.27, 0.27], [0.73, 0.73]]) {
+                matrix.makeRotationY(Math.PI / 4);
+                matrix.setPosition(x + dx, this.height + 0.2, z + dz);
+                pickets.setMatrixAt(n++, matrix);
+            }
+        }
+        pickets.count = n;
+        view.add(wallMesh, pickets);
         const map = grassTexture(256, 151);
         map.wrapS = map.wrapT = THREE.RepeatWrapping;
         map.repeat.set((hi.x - lo.x + 1) / 8, (hi.z - lo.z + 1) / 8);
@@ -9234,7 +9341,7 @@ export class Maze {
         if (!t.cushion) return;
         const q = Math.sin(t.squish * Math.PI) * 0.6 + t.squish * 0.3;
         t.cushion.scale.set(1 + q * 0.15, 1 - q * 0.6, 1 + q * 0.15);
-        t.cushion.position.y = 0.03 * Math.sin(t.clock * 1.7);
+        t.cushion.position.y = this.theme.farm ? 0 : 0.03 * Math.sin(t.clock * 1.7);
     }
 
     // Sent back to the start (or a level loading): no spin in progress
@@ -9650,6 +9757,12 @@ export class Maze {
     // patches of about three corridor cells, every other patch a barn wall.
     isBarnWall(x, z) {
         if (x === 0 || z === 0 || x === this.width - 1 || z === this.depth - 1) return false;
+        // The wall a hay bale bounces you over is always a wooden fence
+        for (const t of this.trampolines ?? []) {
+            const fx = t.x + 2 * t.dir.x;
+            const fz = t.z + 2 * t.dir.z;
+            if (t.dir.x !== 0 ? x === fx && Math.abs(z - t.z) <= 2 : z === fz && Math.abs(x - t.x) <= 2) return false;
+        }
         return (Math.floor(x / 12) + Math.floor(z / 12)) % 2 === 0;
     }
 

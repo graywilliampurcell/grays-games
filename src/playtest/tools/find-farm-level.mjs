@@ -5,6 +5,7 @@
 //   SEEDS=40 node tools/find-farm-level.mjs level151 40 1510000   # welcome to the Farm: no traps, every dead end 3 deep
 //   SEEDS=40 node tools/find-farm-level.mjs level152 40 1520000   # mud puddles: two mud puddles on the path
 //   SEEDS=40 node tools/find-farm-level.mjs level153 39 1530000   # the grumpy goat: one goat hallway across the path
+//   SEEDS=40 node tools/find-farm-level.mjs level154 40 1540000   # the hay bale bounce: one hay bale over a fence
 //
 // Arguments: rule, [dead ends], [first seed]; SEEDS=n sets how many seeds to
 // try. Run many first seeds in parallel.
@@ -28,6 +29,10 @@ const RULES = {
     // middle cell (in through one side wall, out through the opposite one).
     // Its two 2-cell arms aren't wrong ways, so they don't count as dead ends.
     level153: { name: 'Level 153', depth: 3, deadEnds: 39, straight: 0.5, relink: true, prune: true, placeTries: 40, goat: true },
+    // The hay bale bounce: exactly one hay bale ('k', Sky World's cloud
+    // trampoline rules) at the end of a corridor that seems to end at a
+    // fence (the wall gap ahead is shut), bouncing you over it
+    level154: { name: 'Level 154', depth: 3, deadEnds: 40, straight: 0.5, relink: true, prune: true, placeTries: 40, trampoline: true },
 };
 const rule = RULES[process.argv[2]];
 if (!rule) {

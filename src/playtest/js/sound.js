@@ -4200,6 +4200,32 @@ const TUNES = {
         ],
         lead: { wave: 'square', level: 0.11, length: 0.17, brightness: 1300 },
     },
+    // Level 154 (the hay bale bounce): mysterious, just a teeny tiny bit
+    // spooky, and adventurous, acting out the hay bale: bouncy. B minor at
+    // 112 bpm, a bass that springs up an octave and back on every beat, and
+    // a short, plucky triangle lead that bounces low-high, low-high, then
+    // one big boing up over the fence (a leap of an octave and more that
+    // hangs in the air) and lands softly. A strange C major bar (the teeny
+    // tiny bit spooky part) before it strides boldly up and bounces home.
+    farmhay: {
+        tempo: 112,
+        bars: [[47, 'min'], [47, 'min'], [43, 'maj'], [42, 'maj'], [47, 'min'], [48, 'maj'], [42, 'maj'], [47, 'min']],
+        bass: [0, 12, 0, 12, 0, 12, 7, 12],
+        bassLength: 0.12,
+        stabs: [3, 7],
+        stabLevel: 0.03,
+        melody: [
+            59, 71, null, 62, 74, null, 66, 78,
+            null, null, 76, 74, 71, null, null, null,
+            59, 71, null, 62, 74, null, 67, 79,
+            null, null, null, 78, 76, null, 73, null,
+            71, null, 74, 71, 78, null, 74, null,
+            72, null, 76, null, 79, null, 76, 72,
+            73, null, 78, null, 81, null, 85, null,
+            83, null, 78, 74, 71, null, null, null,
+        ],
+        lead: { wave: 'triangle', level: 0.2, length: 0.14, brightness: 1500 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {
