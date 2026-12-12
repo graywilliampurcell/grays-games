@@ -8,6 +8,7 @@
 //   SEEDS=40 node tools/find-farm-level.mjs level154 40 1540000   # the hay bale bounce: one hay bale over a fence
 //   SEEDS=40 node tools/find-farm-level.mjs level155 40 1550000   # the sprinkler: one sprinkler hallway (Ice World's snowman layout)
 //   SEEDS=40 node tools/find-farm-level.mjs level156 40 1560000   # the cornfield: one cornfield (a stretch with a turn and a wrong way inside)
+//   SEEDS=40 node tools/find-farm-level.mjs level157 40 1570000   # the tractor ride: one 3-cell mud field crossed on a tractor's wagon
 //
 // Arguments: rule, [dead ends], [first seed]; SEEDS=n sets how many seeds to
 // try. Run many first seeds in parallel.
@@ -44,6 +45,10 @@ const RULES = {
     // cells in a row with at least one turn inside, plus the whole of at
     // least one wrong way branching off inside it (all corn)
     level156: { name: 'Level 156', depth: 3, deadEnds: 40, straight: 0.5, relink: true, prune: true, placeTries: 40, cornfields: 1 },
+    // The tractor ride: exactly one field of deep mud ('O' blocks, Level
+    // 17's platform gap) 3 corridor cells long across a straight stretch of
+    // the path, crossed on the wagon a tractor pulls (Level 36's hover rules)
+    level157: { name: 'Level 157', depth: 3, deadEnds: 40, straight: 0.5, relink: true, prune: true, placeTries: 40, platforms: 1, platformCells: 3 },
 };
 const rule = RULES[process.argv[2]];
 if (!rule) {

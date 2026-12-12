@@ -740,6 +740,16 @@ const SPACE_DOOR_LIGHTS = { open: 0x3dff6e, moving: 0xffc83d, closed: 0xff3d3d }
 // Moving platforms (Level 17 on): a shiny metal platform that carries the
 // player across a gap with no floor. It's the gap's full width and this long.
 const PLATFORM_LENGTH = 2.4;
+// Farm World's tractor ride (Level 157 on): the field of deep mud is the
+// platform gap; the wagon you ride on is WAGON_WIDTH of the corridor's
+// width (from its low side), and the little red tractor pulling it drives
+// alongside in the rest, TRACTOR_LENGTH long, its nose level with the
+// wagon's front. It turns round (TRACTOR_TURN_TIME) to face the way it'll go.
+const WAGON_WIDTH = 2;
+const TRACTOR_LENGTH = 1.7;
+const TRACTOR_TURN_TIME = 0.8;
+// Splat: put back this far outside the field's edge you stepped in from
+const MUD_BACK = 0.7;
 // Dinosaur World: how far down the long-neck's pit floor is
 const LONG_NECK_FLOOR = -12;
 // Pirate Ship World (Level 121 on): the sea, far below the deck; every water
@@ -5038,7 +5048,10 @@ export class Maze {
         if (this.cloudMap) this.cloudMap.offset.x = (this.cloudMap.offset.x + dt * 0.004) % 1;
         if (this.theme.skyland) this.updateSkyLooks(dt);
         if (this.theme.mushroom) this.updateMushroomLooks(dt);
-        if (this.theme.farm) this.updateFarmLooks(dt);
+        if (this.theme.farm) {
+            this.updateFarmLooks(dt);
+            this.updateSplashes(dt);
+        }
         if (this.fogs?.length) this.updateFogs(dt);
         if (this.theme.pirate) {
             this.showCannons(dt);
@@ -7139,6 +7152,8 @@ export class Maze {
         const sled = !!this.theme.ice;
         const carpet = !!this.theme.desert;
         const longNeck = !!this.theme.dino;
+        // Farm World: a field of deep mud crossed on the wagon a little red tractor pulls
+        const tractor = !!this.theme.farm;
         // Pirate Ship World: walk the plank (a level with a plank width) or ride the cannons;
         // when the level marks its plank gaps ('F'), only those are planks
         const plank = this.theme.pirate && this.plank > 0 && (!this.plankGapsMarked || blocks.some((b) => b.fast)) ? this.plank : 0;
@@ -7183,6 +7198,9 @@ export class Maze {
             sled, // Ice World: an icy crack crossed on a sled hanging from a zip line
             carpet, // Desert Pyramid World: a sand pit crossed on a flying carpet that keeps its own cycle
             longNeck, // Dinosaur World: a pit crossed on a long-neck dinosaur's head (moves like the hover platform)
+            tractor, // Farm World: a mud field crossed on a tractor's wagon (moves like the hover platform)
+            turn: startAt === low ? 1 : -1, // tractor: which way it faces along the field (-1..1 while it turns round)
+            driving: false, // tractor: on the move
             cannon, // Pirate Ship World: a water gap crossed by being fired from a cannon
             plank, // Pirate Ship World: a water gap crossed on a fixed plank this fraction of the corridor wide
             cannons,
@@ -7239,6 +7257,7 @@ export class Maze {
                 continue;
             }
             Object.assign(p, { at: p.startAt, target: p.startAt, riding: false, wait: 0, mustLeave: false, push: 0, pushing: false, phase: 'rest', time: 0, lift: 0 });
+            if (p.tractor) Object.assign(p, { turn: p.startAt === p.low ? 1 : -1, driving: false });
             if (p.balloon) this.setRideView(p, null, 0);
             this.showPlatform(p);
         }
@@ -7377,6 +7396,12 @@ export class Maze {
         const inRange = across >= 0 && across < width;
         const fullyOn = inRange && along - radius >= p.at && along + radius <= p.at + PLATFORM_LENGTH;
         const touching = inRange && along + radius > p.at && along - radius < p.at + PLATFORM_LENGTH;
+        // The tractor drives alongside its wagon: over the field you're kept
+        // on the wagon's side of it (the tractor is solid)
+        if (p.tractor && touching && along > 0 && along < p.span && across > WAGON_WIDTH - radius) {
+            if (p.alongX) position.z = p.gap.minZ + WAGON_WIDTH - radius;
+            else position.x = p.gap.minX + WAGON_WIDTH - radius;
+        }
         let event = null;
         if (p.mustLeave && !touching) p.mustLeave = false;
         if (!p.riding && p.at === p.target && fullyOn && !p.mustLeave) {
@@ -7419,8 +7444,41 @@ export class Maze {
         } else if (!p.riding && p.at !== p.target) {
             p.at = p.target > p.at ? Math.min(p.target, p.at + p.speed * dt) : Math.max(p.target, p.at - p.speed * dt);
         }
+        if (p.tractor) event = this.updateTractor(p, dt, event);
         this.showPlatform(p);
         return event;
+    }
+
+    // The tractor (Farm World, Level 157 on): it faces the way it's going,
+    // and while it waits it faces across the field; it turns round on the
+    // spot when that changes. Returns 'drive' when it sets off empty to
+    // fetch you (its engine putt-putts, main.js), else the event it was given.
+    updateTractor(p, dt, event) {
+        const moving = p.at !== p.target;
+        const want = moving || p.riding ? Math.sign(p.target - p.at) || p.turn : p.at === p.low ? 1 : -1;
+        const step = (2 * dt) / TRACTOR_TURN_TIME;
+        p.turn = want > p.turn ? Math.min(want, p.turn + step) : Math.max(want, p.turn - step);
+        if (moving && !p.driving && !p.riding) event = event ?? 'drive';
+        p.driving = moving;
+        p.clock = (p.clock ?? 0) + dt;
+        return event;
+    }
+
+    // Splat (Farm World, Level 157 on): where to put you back after stepping
+    // into the field's deep mud: just outside the edge you stepped in from
+    // (the nearer one), in the middle of the wagon's side, facing across the field
+    mudEdgeSpot(point) {
+        const p = this.gapAt(point) ?? this.platform;
+        const g = p.gap;
+        const { along, width } = this.gapCoords(point, p);
+        const low = along < p.span / 2;
+        const before = low ? -MUD_BACK : p.span + MUD_BACK;
+        const middle = Math.min(WAGON_WIDTH, width) / 2;
+        const position = p.alongX
+            ? new THREE.Vector3(g.minX + before, 0, g.minZ + middle)
+            : new THREE.Vector3(g.minX + middle, 0, g.minZ + before);
+        const yaw = p.alongX ? (low ? -Math.PI / 2 : Math.PI / 2) : low ? Math.PI : 0;
+        return { position, yaw, splash: { x: point.x, z: point.z } };
     }
 
     // Run one balloon (Volcano World, Level 62 on). It rests at one edge of
@@ -7981,6 +8039,12 @@ export class Maze {
         if (p.carpet) {
             this.createSandPit(p);
             this.createCarpet(p);
+            this.showPlatform(p);
+            return;
+        }
+        if (p.tractor) {
+            this.createMudField(p);
+            this.createTractor(p);
             this.showPlatform(p);
             return;
         }
@@ -8772,6 +8836,7 @@ export class Maze {
         if (p.alongX) p.object.position.set(g.minX + middle, y, (g.minZ + g.maxZ) / 2);
         else p.object.position.set((g.minX + g.maxX) / 2, y, g.minZ + middle);
         if (p.longNeck) this.showLongNeck(p);
+        if (p.tractor) this.showTractor(p);
     }
 
     // The marshmallow this point is standing on (Candy World), if any
@@ -11443,21 +11508,21 @@ export class Maze {
 
     // A big splash in the sea where you fell in (Level 121 on): white spray
     // shooting up and falling back, and a foamy ring spreading out
-    splashAt(x, z) {
+    splashAt(x, z, { color = 0xffffff, y = SEA_LEVEL + 0.05, size = 1 } = {}) {
         const group = new THREE.Group();
-        const white = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+        const white = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 });
         const drops = [];
         for (let k = 0; k < 70; k++) {
-            const drop = new THREE.Mesh(new THREE.SphereGeometry(0.1 + Math.random() * 0.2, 6, 5), white);
+            const drop = new THREE.Mesh(new THREE.SphereGeometry((0.1 + Math.random() * 0.2) * size, 6, 5), white);
             const a = Math.random() * Math.PI * 2;
-            const out = 0.8 + Math.random() * 3;
-            drops.push({ mesh: drop, velocity: new THREE.Vector3(Math.cos(a) * out, 3 + Math.random() * 4, Math.sin(a) * out) });
+            const out = (0.8 + Math.random() * 3) * size;
+            drops.push({ mesh: drop, velocity: new THREE.Vector3(Math.cos(a) * out, (3 + Math.random() * 4) * Math.sqrt(size), Math.sin(a) * out) });
             group.add(drop);
         }
-        const ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.6 * size, size, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
         ring.rotation.x = -Math.PI / 2;
         group.add(ring);
-        group.position.set(x, SEA_LEVEL + 0.05, z);
+        group.position.set(x, y, z);
         this.root.add(group);
         this.splashes = (this.splashes ?? []).concat([{ group, drops, ring, time: 0 }]);
     }
@@ -11877,6 +11942,164 @@ export class Maze {
         p.neck.position.copy(p.shoulder).addScaledVector(dir, 0.5);
         p.neck.scale.set(1, length, 1);
         p.neck.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    }
+
+    // ---- The tractor ride (Farm World, Level 157 on) ----
+
+    // The field: a plowed strip of deep, wet, dark mud right across the
+    // corridor (the platform gap, level with the floor), with low furrow
+    // ridges running across the field and a few puddles that glint.
+    createMudField(p) {
+        const g = p.gap;
+        const sizeX = g.maxX - g.minX;
+        const sizeZ = g.maxZ - g.minZ;
+        const map = mudTexture();
+        map.wrapS = map.wrapT = THREE.RepeatWrapping;
+        map.repeat.set(sizeX / 2, sizeZ / 2);
+        const mud = new THREE.Mesh(new THREE.PlaneGeometry(sizeX, sizeZ),
+            new THREE.MeshStandardMaterial({ map, color: 0x9a7a60, roughness: 0.3, metalness: 0.05 }));
+        mud.rotation.x = -Math.PI / 2;
+        mud.position.set((g.minX + g.maxX) / 2, -0.02, (g.minZ + g.maxZ) / 2);
+        mud.receiveShadow = true;
+        this.root.add(mud);
+        // Furrows: long low ridges of mud the length of the field
+        const ridge = new THREE.MeshStandardMaterial({ color: 0x4a2f1a, roughness: 0.4, metalness: 0.05 });
+        const width = p.alongX ? sizeZ : sizeX;
+        const rows = 5;
+        for (let k = 0; k < rows; k++) {
+            const across = ((k + 0.5) / rows) * width;
+            const furrow = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, p.span - 0.1, 8, 1), ridge);
+            furrow.scale.set(1, 1, 0.45);
+            if (p.alongX) {
+                furrow.rotation.z = Math.PI / 2;
+                furrow.position.set(g.minX + p.span / 2, -0.11, g.minZ + across);
+            } else {
+                furrow.rotation.x = Math.PI / 2;
+                furrow.position.set(g.minX + across, -0.11, g.minZ + p.span / 2);
+            }
+            this.root.add(furrow);
+        }
+        // A few shiny wet puddles
+        let r = 157;
+        const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+        const wet = new THREE.MeshStandardMaterial({ color: 0x2e1c10, roughness: 0.15, metalness: 0 });
+        for (let k = 0; k < 6; k++) {
+            const puddle = new THREE.Mesh(new THREE.CircleGeometry(0.2 + random() * 0.25, 14), wet);
+            puddle.rotation.x = -Math.PI / 2;
+            puddle.scale.y = 0.6 + random() * 0.4;
+            puddle.position.set(g.minX + 0.3 + random() * (sizeX - 0.6), -0.012, g.minZ + 0.3 + random() * (sizeZ - 0.6));
+            this.root.add(puddle);
+        }
+    }
+
+    // The ride: a flat wooden wagon (p.object, PLATFORM_LENGTH long,
+    // WAGON_WIDTH wide, its top level with the floor, its wheels sunk in the
+    // mud) and, alongside it, a little red tractor with big black back wheels,
+    // a cab with a roof, a round headlight and a puffing exhaust pipe, hitched
+    // to the wagon's front corner. Its z is the field's long side; x across.
+    createTractor(p) {
+        const g = p.gap;
+        const width = p.alongX ? g.maxZ - g.minZ : g.maxX - g.minX;
+        // local x of a point `a` across the field from its low side
+        const side = p.alongX ? -1 : 1;
+        const ax = (a) => side * (a - width / 2);
+        const group = new THREE.Group();
+        const wood = new THREE.MeshStandardMaterial({ map: farmBoardTexture(128, 512, 157), color: 0xc89a60, roughness: 0.9 });
+        const darkWood = new THREE.MeshStandardMaterial({ color: 0x6a4424, roughness: 0.9 });
+        const black = new THREE.MeshStandardMaterial({ color: 0x1e1e1e, roughness: 0.7 });
+        const red = new THREE.MeshStandardMaterial({ color: 0xd8302a, roughness: 0.45, metalness: 0.2 });
+        const steel = new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.4, metalness: 0.6 });
+        // The wagon
+        const wagon = new THREE.Group();
+        const bed = new THREE.Mesh(new THREE.BoxGeometry(WAGON_WIDTH - 0.06, 0.16, PLATFORM_LENGTH), wood);
+        bed.position.y = -0.06;
+        bed.receiveShadow = true;
+        wagon.add(bed);
+        for (const x of [-1, 1]) {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, PLATFORM_LENGTH), darkWood);
+            rail.position.set(x * (WAGON_WIDTH / 2 - 0.07), 0.03, 0);
+            wagon.add(rail);
+            for (const z of [-1, 1]) {
+                const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.12, 16), darkWood);
+                wheel.rotation.z = Math.PI / 2;
+                wheel.position.set(x * (WAGON_WIDTH / 2 - 0.04), -0.24, z * (PLATFORM_LENGTH / 2 - 0.45));
+                wagon.add(wheel);
+            }
+        }
+        wagon.position.x = ax(WAGON_WIDTH / 2);
+        group.add(wagon);
+        // The tractor (built facing +z; showTractor turns it round)
+        const tractor = new THREE.Group();
+        const tw = Math.min(0.9, width - WAGON_WIDTH - 0.08);
+        const body = new THREE.Mesh(new THREE.BoxGeometry(tw * 0.75, 0.45, TRACTOR_LENGTH * 0.62), red);
+        body.position.set(0, 0.42, TRACTOR_LENGTH * 0.17);
+        body.castShadow = true;
+        const grille = new THREE.Mesh(new THREE.BoxGeometry(tw * 0.6, 0.32, 0.04), steel);
+        grille.position.set(0, 0.42, TRACTOR_LENGTH * 0.48 + 0.01);
+        const light = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshStandardMaterial({ color: 0xfff6c0, emissive: 0xfff0a0, emissiveIntensity: 0.8 }));
+        light.position.set(0, 0.68, TRACTOR_LENGTH * 0.46);
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(tw * 0.8, 0.35, TRACTOR_LENGTH * 0.34), red);
+        seat.position.set(0, 0.45, -TRACTOR_LENGTH * 0.28);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(tw * 0.95, 0.05, TRACTOR_LENGTH * 0.42), red);
+        roof.position.set(0, 1.45, -TRACTOR_LENGTH * 0.26);
+        tractor.add(body, grille, light, seat, roof);
+        for (const x of [-1, 1]) for (const z of [-1, 1]) {
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.85, 6), black);
+            post.position.set(x * tw * 0.42, 1.02, -TRACTOR_LENGTH * 0.26 + z * TRACTOR_LENGTH * 0.18);
+            tractor.add(post);
+        }
+        const wheels = [];
+        for (const x of [-1, 1]) {
+            const back = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.16, 18), black);
+            back.rotation.z = Math.PI / 2;
+            back.position.set(x * (tw / 2 - 0.08), 0.3, -TRACTOR_LENGTH * 0.27);
+            const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.18, 12), new THREE.MeshStandardMaterial({ color: 0xf2c830, roughness: 0.6 }));
+            hub.rotation.z = Math.PI / 2;
+            hub.position.copy(back.position);
+            const front = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 14), black);
+            front.rotation.z = Math.PI / 2;
+            front.position.set(x * (tw / 2 - 0.1), 0.12, TRACTOR_LENGTH * 0.32);
+            tractor.add(back, hub, front);
+            wheels.push(back, front);
+        }
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.5, 8), black);
+        pipe.position.set(tw * 0.2, 0.85, TRACTOR_LENGTH * 0.3);
+        tractor.add(pipe);
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: 0x9a9a9a, transparent: true, opacity: 0.6 }));
+        puff.position.set(tw * 0.2, 1.15, TRACTOR_LENGTH * 0.3);
+        tractor.add(puff);
+        // The hitch: a short bar from its back to the wagon's front corner
+        const hitch = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.6), steel);
+        hitch.position.set(0, 0.1, -TRACTOR_LENGTH * 0.5);
+        tractor.add(hitch);
+        const holder = new THREE.Group();
+        holder.position.x = ax(WAGON_WIDTH + (width - WAGON_WIDTH) / 2);
+        holder.add(tractor);
+        group.add(holder);
+        if (p.alongX) group.rotation.y = Math.PI / 2;
+        this.root.add(group);
+        p.object = group;
+        Object.assign(p, { tractorBody: tractor, tractorWheels: wheels, tractorPuff: puff });
+    }
+
+    // Turn the tractor to face the way it'll go (p.turn: 1 = toward the
+    // field's high end, -1 = toward the low end, between while turning),
+    // its nose level with the wagon's front; its wheels roll and its
+    // exhaust puffs while it drives.
+    showTractor(p) {
+        const t = p.tractorBody;
+        if (!t) return;
+        const front = PLATFORM_LENGTH / 2 - TRACTOR_LENGTH / 2;
+        t.position.z = front * p.turn;
+        t.rotation.y = p.turn >= 0 ? (1 - p.turn) * Math.PI / 2 : Math.PI - (1 + p.turn) * Math.PI / 2;
+        const clock = p.clock ?? 0;
+        if (p.driving) for (const w of p.tractorWheels) w.rotation.x = clock * 6;
+        const beat = (clock * (p.driving ? 6 : 2.5)) % 1;
+        p.tractorPuff.scale.setScalar(0.6 + beat * 1.4);
+        p.tractorPuff.position.y = 1.1 + beat * 0.4;
+        p.tractorPuff.material.opacity = 0.6 * (1 - beat);
+        // a little engine shake
+        t.position.y = p.driving ? 0.015 * Math.sin(clock * 40) : 0;
     }
 
     touchesSpike(point, margin) {

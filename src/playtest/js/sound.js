@@ -4280,6 +4280,30 @@ const TUNES = {
         ],
         lead: { wave: 'sine', level: 0.2, length: 0.2, brightness: 1100 },
     },
+    // Level 157, the tractor ride: C minor, a steady chugging bass "putt putt
+    // putt putt" on every beat (bass on all eight steps), a little brighter
+    // square lead that trundles along in short repeated notes and climbs
+    // like setting off across the field, still mysterious and a teeny bit
+    // spooky (the Ab and the Bb under the C minor)
+    farmtractor: {
+        tempo: 100,
+        bars: [[36, 'min'], [36, 'min'], [44, 'maj'], [43, 'maj'], [36, 'min'], [41, 'min'], [44, 'maj'], [43, 'maj']],
+        bass: [0, 0, 0, 0, 0, 0, 0, 0],
+        bassLength: 0.1,
+        stabs: [2, 6],
+        stabLevel: 0.022,
+        melody: [
+            60, 60, null, 63, 62, null, 60, null,
+            67, 67, null, 65, 63, null, null, null,
+            68, 68, null, 67, 65, null, 63, null,
+            67, null, null, 62, 59, null, null, null,
+            60, 60, null, 63, 67, null, 72, null,
+            70, 70, null, 68, 65, null, 68, null,
+            72, 72, null, 75, 74, null, 72, null,
+            71, null, 67, null, 60, null, null, null,
+        ],
+        lead: { wave: 'square', level: 0.1, length: 0.15, brightness: 1250 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {
@@ -5577,6 +5601,82 @@ export class Sound {
         bubble.connect(envelope(at, 0.01, 0.18 * volume, 0.09)).connect(this.sfxBus);
         bubble.start(at);
         bubble.stop(at + 0.11);
+    }
+
+    // Farm World's tractor ride (Level 157 on): the little tractor's engine
+    // going "putt-putt-putt" for `length` seconds, low popping puffs with a
+    // tinny rattle. A sound effect, so the Sound effects switch turns it off.
+    // volume: by how near the tractor is.
+    puttPutt(volume = 1, length = 1.5) {
+        if (!this.settings.sfx || !this.ctx || volume <= 0.01) return;
+        this.onEvent('puttPutt');
+        const t = this.ctx.currentTime + 0.01;
+        const envelope = (at, attack, peak, len) => {
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.0001, at);
+            g.gain.exponentialRampToValueAtTime(peak, at + attack);
+            g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+            return g;
+        };
+        const puffs = Math.max(2, Math.round(length / 0.16));
+        for (let k = 0; k < puffs; k++) {
+            const at = t + k * 0.16;
+            const fade = k > puffs - 3 ? 0.6 : 1;
+            const pop = this.ctx.createOscillator();
+            pop.type = 'square';
+            pop.frequency.setValueAtTime(k % 2 ? 62 : 70, at);
+            pop.frequency.exponentialRampToValueAtTime(40, at + 0.08);
+            const low = this.ctx.createBiquadFilter();
+            low.type = 'lowpass';
+            low.frequency.value = 380;
+            pop.connect(low).connect(envelope(at, 0.008, 0.32 * volume * fade, 0.1)).connect(this.sfxBus);
+            pop.start(at);
+            pop.stop(at + 0.12);
+            const rattle = this.ctx.createBiquadFilter();
+            rattle.type = 'bandpass';
+            rattle.frequency.value = 900;
+            rattle.Q.value = 2;
+            this.noiseSource(at, 0.06).connect(rattle).connect(envelope(at, 0.005, 0.07 * volume * fade, 0.05)).connect(this.sfxBus);
+        }
+    }
+
+    // Farm World's tractor field (Level 157 on): stepping into the deep mud,
+    // a big wet "SPLAT" and a sloppy squelch. A sound effect, so the Sound
+    // effects switch turns it off.
+    mudSplat() {
+        if (!this.settings.sfx || !this.ctx) return;
+        this.onEvent('mudSplat');
+        const t = this.ctx.currentTime + 0.01;
+        const envelope = (at, attack, peak, len) => {
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.0001, at);
+            g.gain.exponentialRampToValueAtTime(peak, at + attack);
+            g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+            return g;
+        };
+        const body = this.ctx.createBiquadFilter();
+        body.type = 'lowpass';
+        body.frequency.setValueAtTime(1800, t);
+        body.frequency.exponentialRampToValueAtTime(200, t + 0.3);
+        body.Q.value = 4;
+        this.noiseSource(t, 0.36).connect(body).connect(envelope(t, 0.012, 0.85, 0.34)).connect(this.sfxBus);
+        const thud = this.ctx.createOscillator();
+        thud.type = 'sine';
+        thud.frequency.setValueAtTime(140, t);
+        thud.frequency.exponentialRampToValueAtTime(50, t + 0.2);
+        thud.connect(envelope(t, 0.01, 0.4, 0.22)).connect(this.sfxBus);
+        thud.start(t);
+        thud.stop(t + 0.24);
+        for (let k = 0; k < 3; k++) {
+            const at = t + 0.18 + k * 0.09;
+            const bubble = this.ctx.createOscillator();
+            bubble.type = 'sine';
+            bubble.frequency.setValueAtTime(160 + k * 40, at);
+            bubble.frequency.exponentialRampToValueAtTime(480 + k * 60, at + 0.06);
+            bubble.connect(envelope(at, 0.008, 0.14, 0.08)).connect(this.sfxBus);
+            bubble.start(at);
+            bubble.stop(at + 0.1);
+        }
     }
 
     // Farm World's cornfield (Level 156 on): dry cornstalk leaves rustling

@@ -874,6 +874,12 @@ function step(deltaTime) {
     if (platformEvent === 'depart' && maze.theme.dino) sound.whoosh(0.7, 0.4);
     // The mushroom cap ride (Mushroom Forest World): a soft whoosh as it sets off with you
     if (platformEvent === 'depart' && maze.theme.mushroom) sound.whoosh(0.5, 0.4);
+    // The tractor (Farm World, Level 157 on): its engine putt-putts while it
+    // drives across the field, with you or coming to fetch you
+    if ((platformEvent === 'depart' || platformEvent === 'drive') && maze.theme.farm) {
+        const p = maze.eventPlatform;
+        if (p) sound.puttPutt(Math.max(0.3, 1 - horizontalDistance(player.position, platformMiddle(p)) / 30), Math.abs(p.target - p.at) / p.speed + 0.2);
+    }
     // The trench bounce (Mushroom Forest World, Level 142 on): walk off the
     // trench's edge in the middle of the hallway and you drop onto the
     // nearer giant mushroom, which bounces you onto the other one, which
@@ -984,6 +990,8 @@ function checkSpikeAndDoor() {
     // Never while a marshmallow is bouncing you over the chocolate.
     if (!player.shove?.hop && maze.fallsIntoGap(player.position) && maze.theme.pirate) {
         startWaterFall();
+    } else if (!player.shove?.hop && maze.theme.farm && maze.fallsIntoGap(player.position)) {
+        splatInMud();
     } else if (!player.shove?.hop && maze.fallsIntoGap(player.position)) {
         backToStart();
         testHooks?.emit('fall');
@@ -1184,6 +1192,20 @@ function updateWaterFall(deltaTime) {
         sound.ouch();
         showMessage('Ouch! Splash! Back to the start.');
     }
+}
+
+// Stepping into the tractor's field of deep mud (Farm World, Level 157 on)
+// when the wagon isn't there to carry you: Splat! A brown mud splash where
+// you stepped in, and you're put back just outside the edge of the field
+// you came from, facing across it (not an Ouch, not back to the start)
+function splatInMud() {
+    const { position, yaw, splash } = maze.mudEdgeSpot(player.position);
+    maze.splashAt(splash.x, splash.z, { color: 0x5a3a20, y: 0, size: 0.5 });
+    player.resetTo(position, yaw);
+    player.sticky = 1;
+    sound.mudSplat();
+    testHooks?.emit('splat');
+    showMessage('Splat! The mud is too deep. Back to the edge.');
 }
 
 // Sleepy mushrooms (Level 143 on): you can't walk through one; touching it
