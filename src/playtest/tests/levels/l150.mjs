@@ -194,8 +194,9 @@ if (!ONLY || ONLY === 'door') {
         return { escaped: s.escaped, calls, ev: [...new Set(g.events.map((e) => e.type))], title: document.getElementById('finish-title').textContent,
             note: vis('finish-note') ? document.getElementById('finish-note').textContent : null, next: !!next && !next.hidden, items };
     });
-    check('finale: golden door, confetti, extra-long cheer, You beat Mushroom Forest World!, More levels coming soon!, Quit only',
-        fin.escaped && fin.ev.some((e) => e.startsWith('confetti')) && fin.calls.some((c) => c?.long) && fin.title === 'You beat Mushroom Forest World!' && /More levels coming soon|Start (Level [0-9]+|[A-Z][a-zA-Z ]* World)/.test(fin.note ?? '') && !fin.next && fin.items.length === 1 && /Quit/.test(fin.items[0]), fin);
+    // Since Level 151 (Farm World): Start Farm World above Quit, no "More levels coming soon!"
+    check('finale: golden door, confetti, extra-long cheer, You beat Mushroom Forest World!, Start Farm World above Quit',
+        fin.escaped && fin.ev.some((e) => e.startsWith('confetti')) && fin.calls.some((c) => c?.long) && fin.title === 'You beat Mushroom Forest World!' && fin.note === null && fin.next && fin.items.length === 2 && fin.items[0] === 'Start Farm World' && /Quit/.test(fin.items[1]), fin);
     await page.waitForTimeout(1500);
     await shot('finale');
 }

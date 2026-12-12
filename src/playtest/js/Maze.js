@@ -2267,6 +2267,103 @@ function mushroomStemTexture(width, height, seed) {
     return texture;
 }
 
+// Farm World walls (Level 151 on): tall wooden boards side by side, close
+// together, with darker cracks between them, wood grain and a few knots.
+// Painted light gray, so each wall column's own color (barn red or fence
+// brown, see renderMaze) tints it.
+function farmBoardTexture(width, height, seed) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const g = canvas.getContext('2d');
+    let r = seed;
+    const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    const boards = 4;
+    const w = width / boards;
+    for (let b = 0; b < boards; b++) {
+        const shade = 205 + Math.floor(random() * 40);
+        g.fillStyle = `rgb(${shade},${shade},${shade})`;
+        g.fillRect(b * w, 0, w, height);
+        // Wood grain running up the board
+        for (let k = 0; k < 14; k++) {
+            const x = b * w + 3 + random() * (w - 6);
+            g.strokeStyle = `rgba(90,90,90,${0.12 + random() * 0.15})`;
+            g.lineWidth = 1;
+            g.beginPath();
+            g.moveTo(x, 0);
+            g.bezierCurveTo(x + random() * 4 - 2, height / 3, x + random() * 4 - 2, (2 * height) / 3, x + random() * 3 - 1.5, height);
+            g.stroke();
+        }
+        // A knot or two
+        for (let k = 0; k < 2; k++) {
+            g.fillStyle = 'rgba(80,80,80,0.45)';
+            g.beginPath();
+            g.ellipse(b * w + w / 2 + random() * 8 - 4, random() * height, 2.5, 4, 0, 0, Math.PI * 2);
+            g.fill();
+        }
+        // The crack between this board and the next (no gap to see through)
+        g.fillStyle = 'rgba(40,40,40,0.75)';
+        g.fillRect(b * w, 0, 2, height);
+    }
+    // Nails where the boards meet the rails
+    for (const y of [height * 0.15, height * 0.55, height * 0.9]) {
+        g.fillStyle = 'rgba(60,60,60,0.7)';
+        g.fillRect(0, y - 3, width, 6);
+        for (let b = 0; b < boards; b++) {
+            g.fillStyle = '#555';
+            g.fillRect(b * w + w / 2 - 1.5, y - 1.5, 3, 3);
+        }
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    return texture;
+}
+
+// Farm World's far cornfields: rows of tall green corn stalks with golden
+// tassels on top, seen from far away (wraps round a hill)
+function cornRowsTexture(size, seed) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const g = canvas.getContext('2d');
+    let r = seed;
+    const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    g.fillStyle = '#2f5e1a';
+    g.fillRect(0, 0, size, size);
+    // Rows of corn, one above the other: in each, close-set stalks with
+    // leaves, and a golden tassel on top of each stalk
+    const rows = 8;
+    const h = size / rows;
+    for (let row = 0; row < rows; row++) {
+        const top = row * h;
+        for (let x = 0; x < size; x += 4) {
+            const sx = x + random() * 2;
+            const st = top + 3 + random() * 4;
+            g.strokeStyle = random() < 0.5 ? '#5fae34' : '#4a9028';
+            g.lineWidth = 2.5;
+            g.beginPath();
+            g.moveTo(sx, top + h);
+            g.lineTo(sx, st);
+            g.stroke();
+            g.strokeStyle = '#78c040';
+            g.lineWidth = 1.5;
+            g.beginPath();
+            g.moveTo(sx, st + h * 0.45);
+            g.lineTo(sx + (random() < 0.5 ? -5 : 5), st + h * 0.3);
+            g.stroke();
+            g.fillStyle = random() < 0.7 ? '#f0cc3c' : '#e0b030';
+            g.fillRect(sx - 1.5, st - 3, 3, 5);
+        }
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    return texture;
+}
+
+// Farm World: a barn wall's color and a fence's color (the walls' boards
+// are tinted with them, see farmBoardTexture)
+const BARN_RED = 0xb8342a;
+const FENCE_BROWN = 0xa57a4c;
+
 // Mushroom Forest World floor: soft green moss, darker and lighter clumps
 // with a few tiny glowing dots
 function mossTexture(size, seed) {
@@ -3163,8 +3260,11 @@ export class Maze {
         const pirate = this.theme.pirate;
         const skyland = this.theme.skyland;
         const mushroom = this.theme.mushroom;
+        const farm = this.theme.farm;
         let wallMaterial;
-        if (mushroom) {
+        if (farm) {
+            wallMaterial = new THREE.MeshStandardMaterial({ map: farmBoardTexture(128, 512, 173), roughness: 0.9 });
+        } else if (mushroom) {
             const stems = mushroomStemTexture(128, 512, 157);
             wallMaterial = new THREE.MeshStandardMaterial({ map: stems, emissiveMap: stems, emissive: 0xffffff, emissiveIntensity: 0.18, roughness: 0.85 });
         } else if (skyland) {
@@ -3209,6 +3309,7 @@ export class Maze {
             for (let z = 0; z < this.depth; z++) {
                 if (this.grid[x][z] === 1) {
                     matrix.makeTranslation(x + 0.5, this.height / 2, z + 0.5);
+                    if (farm) walls.setColorAt(n, new THREE.Color(this.isBarnWall(x, z) ? BARN_RED : FENCE_BROWN));
                     walls.setMatrixAt(n++, matrix);
                 }
             }
@@ -3221,10 +3322,15 @@ export class Maze {
         if (underwater) this.addCoralTops(count);
         if (sweets) this.addGumdropTops(count);
         if (mushroom) this.addMushroomTops(count);
+        if (farm) this.addFarmTops(count);
 
         // Floor
         let floorMaterial;
-        if (mushroom) {
+        if (farm) {
+            const map = grassTexture(256, 179);
+            map.repeat.set(this.width / 8, this.depth / 8);
+            floorMaterial = new THREE.MeshStandardMaterial({ map, roughness: 1 });
+        } else if (mushroom) {
             const map = mossTexture(256, 163);
             map.repeat.set(this.width / 8, this.depth / 8);
             floorMaterial = new THREE.MeshStandardMaterial({ map, roughness: 1 });
@@ -3302,9 +3408,9 @@ export class Maze {
             }
             const geometry = new THREE.ExtrudeGeometry(outline, { depth: 0.2, bevelEnabled: false });
             geometry.rotateX(Math.PI / 2);
-            floorMaterial.map?.repeat.set(factory ? 0.25 : dino || pirate || skyland || mushroom ? 0.125 : 0.5, factory ? 0.25 : dino || pirate || skyland || mushroom ? 0.125 : 0.5);
+            floorMaterial.map?.repeat.set(factory ? 0.25 : dino || pirate || skyland || mushroom || farm ? 0.125 : 0.5, factory ? 0.25 : dino || pirate || skyland || mushroom || farm ? 0.125 : 0.5);
             // The gap's edges (the floor's cut sides) are dark, so they don't look like a ledge
-            floor = new THREE.Mesh(geometry, [floorMaterial, new THREE.MeshBasicMaterial({ color: jungle ? 0x3b2414 : moon ? 0x4a4a4f : underwater ? 0x6b5a3e : sweets ? 0x2b160c : volcano ? 0x2a0a04 : ice ? 0x9fe6ff : factory ? 0x2a2c30 : desert ? 0x8a6428 : dino ? 0x4a3420 : pirate ? 0x3a2210 : skyland ? 0x5a3d22 : mushroom ? 0x2a1e2a : 0x0b0e18 })]);
+            floor = new THREE.Mesh(geometry, [floorMaterial, new THREE.MeshBasicMaterial({ color: jungle ? 0x3b2414 : moon ? 0x4a4a4f : underwater ? 0x6b5a3e : sweets ? 0x2b160c : volcano ? 0x2a0a04 : ice ? 0x9fe6ff : factory ? 0x2a2c30 : desert ? 0x8a6428 : dino ? 0x4a3420 : pirate ? 0x3a2210 : skyland ? 0x5a3d22 : mushroom ? 0x2a1e2a : farm ? 0x5a3d22 : 0x0b0e18 })]);
         } else {
             const floorGeometry = new THREE.BoxGeometry(this.width, 0.2, this.depth);
             floor = new THREE.Mesh(floorGeometry, floorMaterial);
@@ -3328,6 +3434,10 @@ export class Maze {
         if (pirate) this.addPirateSky();
         if (skyland) this.addSkyIsland();
         if (mushroom) this.addMushroomSky();
+        if (farm) {
+            this.addFarmPaths();
+            this.addFarmSky();
+        }
         if (factory) {
             this.addMachineHall();
             this.addFactorySteam(count);
@@ -4664,6 +4774,7 @@ export class Maze {
         if (this.cloudMap) this.cloudMap.offset.x = (this.cloudMap.offset.x + dt * 0.004) % 1;
         if (this.theme.skyland) this.updateSkyLooks(dt);
         if (this.theme.mushroom) this.updateMushroomLooks(dt);
+        if (this.theme.farm) this.updateFarmLooks(dt);
         if (this.fogs?.length) this.updateFogs(dt);
         if (this.theme.pirate) {
             this.showCannons(dt);
@@ -9460,6 +9571,161 @@ export class Maze {
             flyer.bob += dt;
             flyer.object.position.y += Math.sin(flyer.bob * 1.6) * dt * 1.2;
             flyer.tail.forEach((bow, n) => { bow.position.x = Math.sin(flyer.bob * 3 + n * 0.8) * 0.25 * n; });
+        }
+    }
+
+    // ---- Farm World (Levels 151-160) ----
+
+    // Is this wall block part of a red barn wall (or else a wooden fence)?
+    // The maze's outside edge is all fence; inside, the walls come in
+    // patches of about three corridor cells, every other patch a barn wall.
+    isBarnWall(x, z) {
+        if (x === 0 || z === 0 || x === this.width - 1 || z === this.depth - 1) return false;
+        return (Math.floor(x / 12) + Math.floor(z / 12)) % 2 === 0;
+    }
+
+    // On top of the walls: a white trim board along the barn walls and a
+    // pointed picket top on each fence board, so the two look different
+    // from the side too (still too tall to see over)
+    addFarmTops(wallCount) {
+        const trim = new THREE.InstancedMesh(new THREE.BoxGeometry(1.02, 0.22, 1.02), new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.8 }), wallCount);
+        const pickets = new THREE.InstancedMesh(new THREE.ConeGeometry(0.36, 0.45, 4), new THREE.MeshStandardMaterial({ color: FENCE_BROWN, roughness: 0.9 }), wallCount * 2);
+        const matrix = new THREE.Matrix4();
+        let t = 0;
+        let k = 0;
+        for (let x = 0; x < this.width; x++) {
+            for (let z = 0; z < this.depth; z++) {
+                if (this.grid[x][z] !== 1) continue;
+                if (this.isBarnWall(x, z)) {
+                    matrix.makeTranslation(x + 0.5, this.height - 0.08, z + 0.5);
+                    trim.setMatrixAt(t++, matrix);
+                } else {
+                    for (const [dx, dz] of [[0.27, 0.27], [0.73, 0.73]]) {
+                        matrix.makeRotationY(Math.PI / 4);
+                        matrix.setPosition(x + dx, this.height + 0.2, z + dz);
+                        pickets.setMatrixAt(k++, matrix);
+                    }
+                }
+            }
+        }
+        trim.count = t;
+        pickets.count = k;
+        this.root.add(trim, pickets);
+    }
+
+    // Dirt paths worn into the grass: a strip of dirt down the middle of
+    // every corridor, joining the cells that open into each other (every
+    // corridor, not just the way to the door, so it gives nothing away)
+    addFarmPaths() {
+        const map = dinoDirtTexture(128, 181);
+        const material = new THREE.MeshStandardMaterial({ map, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+        const spots = [];
+        const open = (x, z) => x >= 0 && z >= 0 && x < this.width && z < this.depth && this.grid[x][z] !== 1;
+        for (let cx = 2; cx < this.width; cx += 4) {
+            for (let cz = 2; cz < this.depth; cz += 4) {
+                if (!open(cx, cz)) continue;
+                spots.push([cx, cz]);
+                for (const [dx, dz] of [[1, 0], [0, 1]]) {
+                    if (!open(cx + 2 * dx, cz + 2 * dz) || !open(cx + 4 * dx, cz + 4 * dz)) continue;
+                    for (let s = 1; s <= 3; s++) spots.push([cx + s * dx, cz + s * dz]);
+                }
+            }
+        }
+        // Over a gap (a later level's field or pit) there's no dirt
+        const overGap = (x, z) => this.platforms.some(({ gap: g }) => x + 0.5 > g.minX && x + 0.5 < g.maxX && z + 0.5 > g.minZ && z + 0.5 < g.maxZ);
+        const kept = spots.filter(([x, z]) => !overGap(x, z));
+        const paths = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2), material, Math.max(1, kept.length));
+        const matrix = new THREE.Matrix4();
+        kept.forEach(([x, z], n) => {
+            matrix.makeRotationY((((x * 31 + z * 17) % 4) * Math.PI) / 2);
+            matrix.setPosition(x + 0.5, 0.012, z + 0.5);
+            paths.setMatrixAt(n, matrix);
+        });
+        paths.count = kept.length;
+        paths.receiveShadow = true;
+        this.root.add(paths);
+    }
+
+    // The sunny farm all round: a sun, green fields out to the horizon,
+    // cornfields far away, a red windmill turning slowly in the distance
+    // and fluffy white clouds drifting by (just to look at: nothing to bump
+    // into, nothing that changes the game)
+    addFarmSky() {
+        const cx = this.width / 2;
+        const cz = this.depth / 2;
+        const sun = new THREE.Mesh(new THREE.SphereGeometry(14, 24, 16), new THREE.MeshBasicMaterial({ color: 0xfff3b0, fog: false }));
+        sun.position.set(cx - 120, 130, cz - 180);
+        this.root.add(sun);
+        // The fields round the farm, a little below the maze's floor
+        const fieldMap = grassTexture(256, 191);
+        fieldMap.repeat.set(120, 120);
+        const field = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), new THREE.MeshStandardMaterial({ map: fieldMap, roughness: 1 }));
+        field.rotation.x = -Math.PI / 2;
+        field.position.set(cx, -0.05, cz);
+        this.root.add(field);
+        let r = 197;
+        const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+        // Cornfields far away: low rolling hills all round, planted with rows
+        // of tall green corn with golden tassels (high enough to peek over
+        // the walls down a long corridor)
+        const cornMap = cornRowsTexture(256, 199);
+        cornMap.repeat.set(24, 3);
+        const corn = new THREE.MeshStandardMaterial({ map: cornMap, roughness: 1 });
+        for (let k = 0; k < 12; k++) {
+            const a = (k / 12) * Math.PI * 2 + random() * 0.25;
+            const d = 170 + random() * 40;
+            const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), corn);
+            hill.scale.set(55 + random() * 30, 16 + random() * 10, 30 + random() * 15);
+            hill.position.set(cx + Math.cos(a) * d, -1, cz + Math.sin(a) * d);
+            hill.rotation.y = -a + Math.PI / 2;
+            this.root.add(hill);
+        }
+        // The windmill, far away: a tall white tower with a red cap and four
+        // long blades turning slowly
+        const windmill = new THREE.Group();
+        const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 4, 22, 8), new THREE.MeshStandardMaterial({ color: 0xf2eee4, roughness: 0.9 }));
+        tower.position.y = 11;
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(3.2, 4, 8), new THREE.MeshStandardMaterial({ color: 0xb8342a, roughness: 0.9 }));
+        cap.position.y = 24;
+        windmill.add(tower, cap);
+        const blades = new THREE.Group();
+        const bladeMaterial = new THREE.MeshStandardMaterial({ color: 0xd8c8a8, roughness: 0.9, side: THREE.DoubleSide });
+        for (let b = 0; b < 4; b++) {
+            const blade = new THREE.Mesh(new THREE.BoxGeometry(1.6, 11, 0.2), bladeMaterial);
+            blade.position.y = 6;
+            const arm = new THREE.Group();
+            arm.rotation.z = (b * Math.PI) / 2;
+            arm.add(blade);
+            blades.add(arm);
+        }
+        blades.position.set(0, 21, 3.4);
+        windmill.add(blades);
+        const wa = -0.9;
+        windmill.scale.setScalar(1.8);
+        windmill.position.set(cx + Math.cos(wa) * 140, 0, cz + Math.sin(wa) * 140);
+        windmill.lookAt(cx, 0, cz);
+        this.root.add(windmill);
+        this.windmillBlades = blades;
+        // Fluffy white clouds high up, drifting slowly across
+        this.farmClouds = [];
+        for (let k = 0; k < 10; k++) {
+            const cloud = this.makeSkyCloud('cloud', k).object;
+            const a = random() * Math.PI * 2;
+            const d = 60 + random() * 160;
+            cloud.position.set(cx + Math.cos(a) * d, 45 + random() * 30, cz + Math.sin(a) * d);
+            cloud.rotation.y = random() * Math.PI;
+            this.root.add(cloud);
+            this.farmClouds.push(cloud);
+        }
+        this.farmCenter = { x: cx, z: cz };
+    }
+
+    // The windmill's blades turn slowly; the clouds drift by and come round again
+    updateFarmLooks(dt) {
+        if (this.windmillBlades) this.windmillBlades.rotation.z -= dt * 0.35;
+        for (const cloud of this.farmClouds ?? []) {
+            cloud.position.x += dt * 1.2;
+            if (cloud.position.x > this.farmCenter.x + 260) cloud.position.x = this.farmCenter.x - 260;
         }
     }
 

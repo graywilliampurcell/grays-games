@@ -86,6 +86,12 @@ const SKY = { wall: 0x8a8f96, floor: 0x5fae3e, sky: 0x7cc8ff, skyland: true };
 // mushrooms with white spots, and the gaps are pits of glowing green acid
 // crossed on a mushroom cap ride (see Maze.js).
 const MUSHROOM = { wall: 0xe8dcc0, floor: 0x3f7a32, sky: 0x0b1030, mushroom: true };
+// Levels 151-160, Farm World: walls of red barn walls and tall wooden fences
+// (boards close together, too tall and tight to see through or over), a
+// grass floor with dirt paths, no ceiling, a sunny blue sky with fluffy
+// clouds, cornfields far away and a windmill turning slowly in the distance
+// (decoration only; see Maze.js).
+const FARM = { wall: 0xa8322a, floor: 0x5fa83a, sky: 0x8fd3ff, farm: true };
 
 export const LEVELS = [
     {
@@ -9060,6 +9066,7 @@ export const LEVELS = [
         music: 'mushroomfinale',
         spike2Radius: 0.72,
         finale: 'You beat Mushroom Forest World!',
+        nextLabel: 'Start Farm World',
         layout: [
         '#########################################################',
         '#           #           #           #    OOOOOOOOOOO    #',
@@ -9120,13 +9127,87 @@ export const LEVELS = [
         '#########################################################',
         ],
     },
+    {
+        name: 'Level 151',
+        // Welcome to the Farm (Farm World). `SEEDS=40 node
+        // tools/find-farm-level.mjs level151 40 1510120`, seed 1510121.
+        // 15 x 15 corridors. Correct path 105 cells (start west in row 13,
+        // door east in row 1); 40 wrong ways, every one 3 cells deep. A
+        // gentle maze: no traps and no new things. A mysterious, teeny tiny
+        // bit spooky, adventurous tune (setting out to explore the farm).
+        theme: FARM,
+        music: 'farmwelcome',
+        layout: [
+        '#############################################################',
+        '#   #       #       #           #       #   #       #       #',
+        '#   #       #       #           #       #   #       #       #',
+        '#   #       #       #           #       #   #       #       #',
+        '#   #####   #   #####   #############   #   #####   #   #####',
+        '#       #   #   #           #       #   #       #   #       #',
+        '#       #   #   #           #       #   #       #   #       D',
+        '#       #   #   #           #       #   #       #   #       #',
+        '#####   #   #   #   #####   #   #   #   #####   #   #####   #',
+        '#               #   #   #   #   #                           #',
+        '#               #   #   #   #   #                           #',
+        '#               #   #   #   #   #                           #',
+        '#   #########   #   #   #   #####   #################   #   #',
+        '#           #   #   #   #   #   #               #       #   #',
+        '#           #   #   #   #   #   #               #       #   #',
+        '#           #   #   #   #   #   #               #       #   #',
+        '#   #####   #   #   #   #   #   #   #############   #####   #',
+        '#       #   #           #   #   #               #   #       #',
+        '#       #   #           #   #   #               #   #       #',
+        '#       #   #           #   #   #               #   #       #',
+        '#   #   #################   #   #   #########################',
+        '#   #   #       #   #   #   #   #       #       #   #       #',
+        '#   #   #       #   #   #   #   #       #       #   #       #',
+        '#   #   #       #   #   #   #   #       #       #   #       #',
+        '#   #   #   #   #   #   #   #   #   #   #   #####   #   #####',
+        '#   #   #   #   #   #   #           #   #   #       #   #   #',
+        '#   #   #   #   #   #   #           #   #   #       #   #   #',
+        '#   #   #   #   #   #   #           #   #   #       #   #   #',
+        '#   #####   #   #   #   #########   #   #   #   #####   #   #',
+        '#           #       #   #           #   #               #   #',
+        '#           #       #   #           #   #               #   #',
+        '#           #       #   #           #   #               #   #',
+        '#############   #####   #################   #########   #   #',
+        '#               #   #                               #       #',
+        '#               #   #                               #       #',
+        '#               #   #                               #       #',
+        '#   #############   #   #########################   #   #####',
+        '#   #       #   #   #                           #   #       #',
+        '#   #       #   #   #                           #   #       #',
+        '#   #       #   #   #                           #   #       #',
+        '#   #   #####   #   #########   #   #########   #########   #',
+        '#   #   #       #   #       #   #           #   #       #   #',
+        '#   #   #       #   #       #   #           #   #       #   #',
+        '#   #   #       #   #       #   #           #   #       #   #',
+        '#   #   #   #####   #   #   #   #############   #   #####   #',
+        '#   #                   #   #       #               #       #',
+        '#   #                   #   #       #               #       #',
+        '#   #                   #   #       #               #       #',
+        '#   #   #############   #############   #############   #   #',
+        '#       #                                           #   #   #',
+        '#       #                                           #   #   #',
+        '#       #                                           #   #   #',
+        '#####################################################   #   #',
+        '#                                                   #   #   #',
+        '# S                                                 #   #   #',
+        '#                                                   #   #   #',
+        '#   #########   #################   #########   #   #####   #',
+        '#           #           #           #           #           #',
+        '#           #           #           #           #           #',
+        '#           #           #           #           #           #',
+        '#############################################################',
+        ],
+    },
 ];
 
 // The worlds, for Pick a level: each run of levels in the same world, with
 // the index of its first and last built level and its look. A level's world
 // is its theme, or its `world` name when it has one (Everything World,
 // Levels 91-100: each level wears an earlier world's theme).
-const lookOf = (theme) => theme.mushroom ? 'mushroom' : theme.skyland ? 'sky' : theme.pirate ? 'pirate' : theme.dino ? 'dino' : theme.desert ? 'desert' : theme.factory ? 'factory' : theme.ice ? 'ice' : theme.volcano ? 'volcano' : theme.sweets ? 'sweets' : theme.underwater ? 'sea' : theme.moon ? 'moon' : theme.space ? 'space' : theme.jungle ? 'jungle' : 'candy';
+const lookOf = (theme) => theme.farm ? 'farm' : theme.mushroom ? 'mushroom' : theme.skyland ? 'sky' : theme.pirate ? 'pirate' : theme.dino ? 'dino' : theme.desert ? 'desert' : theme.factory ? 'factory' : theme.ice ? 'ice' : theme.volcano ? 'volcano' : theme.sweets ? 'sweets' : theme.underwater ? 'sea' : theme.moon ? 'moon' : theme.space ? 'space' : theme.jungle ? 'jungle' : 'candy';
 // The look of one level's button: its own theme's look (Level 100: all of them)
 export const levelLook = (level) => level.look ?? lookOf(level.theme);
 export const WORLDS = [];

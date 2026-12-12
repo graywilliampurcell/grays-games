@@ -4120,6 +4120,31 @@ const TUNES = {
         ],
         lead: { wave: 'square', level: 0.12, length: 0.2, brightness: 1100 },
     },
+    // Level 151 (welcome to the Farm): mysterious, just a teeny tiny bit
+    // spooky, and adventurous: setting out to explore the farm. E minor at
+    // 104 bpm, a bold triangle lead that leaps up a fifth from E and touches
+    // a strange C (the mysterious part), strides up and away over C and D,
+    // then climbs high with a D# and leans on an odd F over the B major bar
+    // (the teeny tiny bit spooky part) before landing home on a high E.
+    farmwelcome: {
+        tempo: 104,
+        bars: [[40, 'min'], [36, 'maj'], [38, 'maj'], [40, 'min'], [40, 'min'], [36, 'maj'], [35, 'maj'], [40, 'min']],
+        bass: [0, null, null, 7, 0, null, 7, null],
+        bassLength: 0.26,
+        stabs: [2, 6],
+        stabLevel: 0.035,
+        melody: [
+            64, null, 71, null, 71, 72, 71, null,
+            69, null, 67, null, 64, null, null, null,
+            66, null, 69, null, 74, null, 72, 71,
+            71, null, null, null, 67, null, 64, null,
+            64, 67, 71, null, 76, null, 75, null,
+            76, null, 72, null, 69, null, 72, null,
+            71, null, 75, null, 78, null, 77, null,
+            76, null, null, null, null, null, null, null,
+        ],
+        lead: { wave: 'triangle', level: 0.2, length: 0.24, brightness: 1800 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {
