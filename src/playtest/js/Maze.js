@@ -809,6 +809,13 @@ const FIREFLY_HEIGHT = 2.3;
 // about one corridor cell inside it), but the haze is the swarm's murky
 // green glow, full of tiny blinking fireflies and their little black bodies.
 export const SWARM_HAZE = 0x34401a;
+// The cornfield ('c' blocks, Farm World, Level 156 on): a stretch of the
+// path (with a turn, and a wrong way branching off inside) walled by tall
+// green cornstalks CORN_TALLER above the other walls. Inside it main.js
+// closes the view in to about one corridor cell, like Level 134's thick
+// fog, but to the shady green-gold of the corn (CORN_HAZE).
+export const CORN_HAZE = 0x4f6a24;
+const CORN_TALLER = 0.9;
 const SWARM_GLOWS_PER_BLOCK = 14;
 const SWARM_BODIES_PER_BLOCK = 8;
 const FIREFLY_FADE = 0.15; // how long it takes to brighten or dim (looks only)
@@ -2422,6 +2429,70 @@ function cornRowsTexture(size, seed) {
     return texture;
 }
 
+// Farm World's cornfield (Level 156 on): tall cornstalks seen up close, one
+// next to the other, with long drooping leaves, a few ears of corn in
+// their husks, and golden tassels on top. With `gaps`, the background is
+// see-through (for the corn curtain across a cornfield's entrance).
+function cornStalkTexture(width, height, seed, gaps = false) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const g = canvas.getContext('2d');
+    let r = seed;
+    const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    if (!gaps) {
+        g.fillStyle = '#24461a';
+        g.fillRect(0, 0, width, height);
+    }
+    const stalks = Math.round(width / 9);
+    for (let k = 0; k < stalks; k++) {
+        const x = (k + random() * 0.6) * width / stalks;
+        const top = height * (0.03 + random() * 0.06);
+        const shade = random();
+        g.strokeStyle = shade < 0.5 ? '#5fa636' : '#4b8c2a';
+        g.lineWidth = 5 + random() * 2;
+        g.beginPath();
+        g.moveTo(x, height);
+        g.lineTo(x + (random() - 0.5) * 4, top);
+        g.stroke();
+        // leaves: long blades curving out and down
+        for (let y = height * 0.92; y > top + height * 0.12; y -= height * (0.07 + random() * 0.05)) {
+            const side = random() < 0.5 ? -1 : 1;
+            const reach = width * (0.12 + random() * 0.12);
+            g.strokeStyle = random() < 0.5 ? '#6fbe3e' : '#58a530';
+            g.lineWidth = 3 + random() * 2;
+            g.beginPath();
+            g.moveTo(x, y);
+            g.quadraticCurveTo(x + side * reach * 0.6, y - height * 0.05, x + side * reach, y + height * 0.02);
+            g.stroke();
+        }
+        // an ear of corn in its husk, now and then
+        if (random() < 0.45) {
+            const y = height * (0.4 + random() * 0.25);
+            g.fillStyle = '#9cc860';
+            g.beginPath();
+            g.ellipse(x + 4, y, 4, 14, 0.25, 0, Math.PI * 2);
+            g.fill();
+            g.fillStyle = '#f2d04a';
+            g.beginPath();
+            g.ellipse(x + 5, y - 6, 2.2, 6, 0.25, 0, Math.PI * 2);
+            g.fill();
+        }
+        // the tassel
+        g.strokeStyle = random() < 0.7 ? '#e8c440' : '#cfa22c';
+        g.lineWidth = 1.5;
+        for (let t = 0; t < 5; t++) {
+            g.beginPath();
+            g.moveTo(x, top + 6);
+            g.lineTo(x + (t - 2) * 3 + (random() - 0.5) * 2, top - 6 - random() * 6);
+            g.stroke();
+        }
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    return texture;
+}
+
 // Farm World's hay bale: golden straw, lots of short pale and dark
 // stalks lying every which way
 function strawTexture(size, seed) {
@@ -2858,6 +2929,8 @@ export class Maze {
         const fogBlocks = [];
         // A grumpy goat's hallway ('q' blocks; Farm World, Level 153 on)
         const goatBlocks = [];
+        // A cornfield ('c' blocks; Farm World, Level 156 on)
+        const cornBlocks = [];
         for (let x = 0; x < this.width; x++) {
             this.grid[x] = [];
             for (let z = 0; z < this.depth; z++) {
@@ -2899,6 +2972,7 @@ export class Maze {
                 if (ch === 'k') trampolineCells.push({ x, z });
                 if (ch === 'g') fogBlocks.push({ x, z });
                 if (ch === 'q') goatBlocks.push({ x, z });
+                if (ch === 'c') cornBlocks.push({ x, z });
             }
         }
         this.currents = [];
@@ -3113,6 +3187,29 @@ export class Maze {
             f.center = new THREE.Vector3((f.minX + f.maxX) / 2, 0, (f.minZ + f.maxZ) / 2);
             return f;
         });
+        // Each cornfield works like a thick fog (it closes in your view), but
+        // it can turn corners, so it keeps its blocks and the edges where you
+        // walk into it from outside
+        for (const blocks of groupBlocks(cornBlocks)) {
+            const xs = blocks.map((b) => b.x);
+            const zs = blocks.map((b) => b.z);
+            const f = { corn: true, minX: Math.min(...xs), maxX: Math.max(...xs) + 1, minZ: Math.min(...zs), maxZ: Math.max(...zs) + 1 };
+            f.alongX = f.maxX - f.minX > f.maxZ - f.minZ;
+            f.center = new THREE.Vector3((f.minX + f.maxX) / 2, 0, (f.minZ + f.maxZ) / 2);
+            f.blocks = new Set(blocks.map((b) => `${b.x},${b.z}`));
+            // entrance edges: a corn block next to open, non-corn floor
+            f.edges = [];
+            for (const b of blocks) {
+                for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                    const nx = b.x + dx;
+                    const nz = b.z + dz;
+                    if (nx < 0 || nz < 0 || nx >= this.width || nz >= this.depth) continue;
+                    if (layout[nz][nx] === '#' || layout[nz][nx] === 'D' || f.blocks.has(`${nx},${nz}`)) continue;
+                    f.edges.push({ x: b.x, z: b.z, dx, dz });
+                }
+            }
+            this.fogs.push(f);
+        }
         this.fossils = fossilPositions.map((position, index) => ({ position, kind: FOSSIL_KINDS[index % FOSSIL_KINDS.length], collected: false, t: index * 1.3 }));
         this.doorLock = null;
         // The spinning wall is solid like any wall (walking into it spins it)
@@ -8690,6 +8787,10 @@ export class Maze {
     fogAt(point) {
         let most = 0;
         for (const f of this.fogs ?? []) {
+            if (f.corn) {
+                most = Math.max(most, this.cornDepth(f, point));
+                continue;
+            }
             if (point.x < f.minX || point.x > f.maxX || point.z < f.minZ || point.z > f.maxZ) continue;
             const depth = f.alongX ? Math.min(point.x - f.minX, f.maxX - point.x) : Math.min(point.z - f.minZ, f.maxZ - point.z);
             most = Math.max(most, Math.min(1, depth / FOG_EDGE));
@@ -8697,10 +8798,84 @@ export class Maze {
         return most;
     }
 
+    // How deep into a cornfield this point is: 0 outside, rising to 1 once
+    // it's FOG_EDGE in from every edge where you can walk in
+    cornDepth(f, point) {
+        if (!f.blocks.has(`${Math.floor(point.x)},${Math.floor(point.z)}`)) return 0;
+        let near = Infinity;
+        for (const e of f.edges) {
+            // the edge: the side of block (x, z) facing (dx, dz)
+            const ex = e.dx ? e.x + (e.dx > 0 ? 1 : 0) : Math.min(Math.max(point.x, e.x), e.x + 1);
+            const ez = e.dz ? e.z + (e.dz > 0 ? 1 : 0) : Math.min(Math.max(point.z, e.z), e.z + 1);
+            near = Math.min(near, Math.hypot(point.x - ex, point.z - ez));
+        }
+        return Math.min(1, near / FOG_EDGE);
+    }
+
+    // A cornfield (Farm World): every wall next to it is covered by tall
+    // cornstalks, standing CORN_TALLER above the other walls, and a curtain
+    // of cornstalks hangs across each way in, so from outside it looks like
+    // a wall of corn. You walk through the curtain (it's only leaves).
+    // Inside, a few stalks lean out from the walls, and main.js closes the
+    // view in around you to the corn's shady green.
+    createCornfield(f) {
+        const tall = this.height + CORN_TALLER;
+        const isWall = (x, z) => x >= 0 && z >= 0 && x < this.width && z < this.depth && this.grid[x][z] === 1;
+        const walls = new Map();
+        for (const k of f.blocks) {
+            const [bx, bz] = k.split(',').map(Number);
+            for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+                if (isWall(bx + dx, bz + dz)) walls.set(`${bx + dx},${bz + dz}`, [bx + dx, bz + dz]);
+            }
+        }
+        const side = cornStalkTexture(128, 512, 211);
+        const top = new THREE.MeshStandardMaterial({ color: 0x3f7a24, roughness: 1 });
+        const sideMaterial = new THREE.MeshStandardMaterial({ map: side, roughness: 0.95 });
+        const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1.04, tall, 1.04),
+            [sideMaterial, sideMaterial, top, top, sideMaterial, sideMaterial], walls.size);
+        const tassels = new THREE.InstancedMesh(new THREE.ConeGeometry(0.09, 0.5, 5), new THREE.MeshStandardMaterial({ color: 0xe2bc3c, roughness: 0.8 }), walls.size * 3);
+        const matrix = new THREE.Matrix4();
+        let n = 0;
+        let t = 0;
+        let r = 23 + f.minX * 7 + f.minZ * 3;
+        const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+        for (const [x, z] of walls.values()) {
+            matrix.makeTranslation(x + 0.5, tall / 2, z + 0.5);
+            mesh.setMatrixAt(n++, matrix);
+            for (let k = 0; k < 3; k++) {
+                matrix.makeTranslation(x + 0.15 + random() * 0.7, tall + 0.2, z + 0.15 + random() * 0.7);
+                tassels.setMatrixAt(t++, matrix);
+            }
+        }
+        mesh.receiveShadow = true;
+        this.root.add(mesh, tassels);
+        // The curtains: one panel on each entrance edge, facing out (drawn
+        // from outside only, so from inside it's the haze you see)
+        const curtain = new THREE.MeshStandardMaterial({ map: cornStalkTexture(128, 512, 223, true), transparent: true, alphaTest: 0.35, roughness: 0.95, side: THREE.FrontSide });
+        f.curtains = [];
+        for (const e of f.edges) {
+            const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.02, tall), curtain);
+            panel.position.set(e.x + 0.5 + e.dx * 0.5, tall / 2, e.z + 0.5 + e.dz * 0.5);
+            panel.rotation.y = Math.atan2(e.dx, e.dz);
+            this.root.add(panel);
+            f.curtains.push(panel);
+        }
+        // A second, darker row just inside, so the way in looks solid
+        const inner = new THREE.MeshStandardMaterial({ map: cornStalkTexture(128, 512, 229, true), color: 0x9fbf8f, transparent: true, alphaTest: 0.35, roughness: 0.95, side: THREE.FrontSide });
+        for (const e of f.edges) {
+            const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.02, tall), inner);
+            panel.position.set(e.x + 0.5 + e.dx * 0.25, tall / 2, e.z + 0.5 + e.dz * 0.25);
+            panel.rotation.y = Math.atan2(e.dx, e.dz);
+            this.root.add(panel);
+        }
+        f.time = 0;
+    }
+
     // A thick fog stretch (Sky World): from outside, a white fog bank
     // filling the corridor up over the walls' tops, with soft puffs drifting
     // slowly in it. Inside it, main.js closes the scene's fog in around you.
     createFog(f) {
+        if (f.corn) return this.createCornfield(f);
         if (this.theme.mushroom) return this.createSwarm(f);
         let r = 11 + f.minX * 29 + f.minZ * 13;
         const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
@@ -8786,6 +8961,7 @@ export class Maze {
     }
 
     placeFog(f) {
+        if (f.corn) return;
         if (f.swarm) return this.placeSwarm(f);
         const positions = f.points.geometry.attributes.position;
         f.puffs.forEach((p, n) => {

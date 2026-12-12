@@ -7,6 +7,7 @@
 //   SEEDS=40 node tools/find-farm-level.mjs level153 39 1530000   # the grumpy goat: one goat hallway across the path
 //   SEEDS=40 node tools/find-farm-level.mjs level154 40 1540000   # the hay bale bounce: one hay bale over a fence
 //   SEEDS=40 node tools/find-farm-level.mjs level155 40 1550000   # the sprinkler: one sprinkler hallway (Ice World's snowman layout)
+//   SEEDS=40 node tools/find-farm-level.mjs level156 40 1560000   # the cornfield: one cornfield (a stretch with a turn and a wrong way inside)
 //
 // Arguments: rule, [dead ends], [first seed]; SEEDS=n sets how many seeds to
 // try. Run many first seeds in parallel.
@@ -39,6 +40,10 @@ const RULES = {
     // sprinkler against its end wall, 'P' where a push from its first cell
     // lands, the path turning out of its last cell)
     level155: { name: 'Level 155', depth: 3, deadEnds: 40, straight: 0.5, relink: true, prune: true, placeTries: 40, snowmen: 1 },
+    // The cornfield: exactly one cornfield ('c' blocks): CORN_CELLS path
+    // cells in a row with at least one turn inside, plus the whole of at
+    // least one wrong way branching off inside it (all corn)
+    level156: { name: 'Level 156', depth: 3, deadEnds: 40, straight: 0.5, relink: true, prune: true, placeTries: 40, cornfields: 1 },
 };
 const rule = RULES[process.argv[2]];
 if (!rule) {
@@ -59,6 +64,7 @@ const TRENCH_CELLS = 4; // a trench bounce's trench is 4 corridor cells long
 const FIREFLY_CELLS = 4; // a bright firefly's hallway is 4 corridor cells long
 const GOAT_CELLS = 5; // a grumpy goat's hallway is 5 corridor cells long, the path crossing its middle one
 const GOAT_ARM = (GOAT_CELLS - 1) / 2; // cells on each side of the path
+const CORN_CELLS = rule.cornCells ?? 5; // a cornfield's stretch of the path (at least 4)
 const PATH_LENGTH = COLS * ROWS - DEAD_ENDS * DEPTH - (rule.sneaky ? 3 : 0) - (rule.goat ? GOAT_CELLS - 1 : 0);
 const SEEDS = Number(process.env.SEEDS ?? 4000);
 const STEPS_PER_SEED = 200000;
@@ -604,6 +610,28 @@ function place(path, hung, random) {
         out.fogs.push(f);
         spans.push([f, f + fogCells - 1]);
     }
+    // Cornfields: CORN_CELLS path cells c .. c + CORN_CELLS - 1 in the
+    // middle part of the path, turning at least once inside, with at least
+    // one wrong way (its whole chain) branching off inside; that wrong way
+    // is corn too
+    out.cornfields = [];
+    for (let n = 0; n < (rule.cornfields ?? 0); n++) {
+        const options = [];
+        for (let c = 2; c + CORN_CELLS < path.length - 1; c++) {
+            if (c < path.length * 0.2 || c + CORN_CELLS > path.length * 0.85) continue;
+            let turns = 0;
+            for (let k = c + 1; k < c + CORN_CELLS - 1; k++) if (step(path[k - 1], path[k]) !== step(path[k], path[k + 1])) turns++;
+            if (turns === 0) continue;
+            const wrong = hung.roots.map((at, w) => (at >= c && at < c + CORN_CELLS ? w : -1)).filter((w) => w >= 0);
+            if (wrong.length === 0) continue;
+            if (hung.goat && hung.goat.m >= c && hung.goat.m < c + CORN_CELLS) continue;
+            if (fits([c, c + CORN_CELLS - 1])) options.push({ c, wrong });
+        }
+        if (options.length === 0) return null;
+        const pick = options[Math.floor(random() * options.length)];
+        out.cornfields.push(pick);
+        spans.push([pick.c, pick.c + CORN_CELLS - 1]);
+    }
     // The zapper on the path: plain, with the path straight from k - 2 to
     // k + 1 (visible on approach), in the middle part of the path
     if (rule.pathCane) {
@@ -853,6 +881,19 @@ const windLetter = (w) => {
 };
 for (const w of placed.winds) for (const b of gapBlocks([path[w], path[w + (rule.windCells ?? 4) - 1]])) put(b, windLetter(w));
 for (const f of placed.fogs) for (const b of gapBlocks([path[f], path[f + (rule.fogCells ?? 3) - 1]])) put(b, 'g');
+// A cornfield: its cells (path and wrong way) and the openings between them
+const opening = (a, b) => [1, 2, 3].map((d) => (a.i !== b.i ? [4 * Math.max(a.i, b.i), 4 * a.j + d] : [4 * a.i + d, 4 * Math.max(a.j, b.j)]));
+for (const { c, wrong } of placed.cornfields) {
+    const stretch = [...Array(CORN_CELLS).keys()].map((d) => path[c + d]);
+    const pairs = stretch.slice(1).map((cell, d) => [stretch[d], cell]);
+    for (const w of wrong) {
+        const chain = hung.chains[w];
+        pairs.push([path[hung.roots[w]], chain[0]], ...chain.slice(1).map((cell, d) => [chain[d], cell]));
+    }
+    const cells = [...stretch, ...wrong.flatMap((w) => hung.chains[w])];
+    for (const cell of cells) for (const b of gapBlocks([cell])) put(b, 'c');
+    for (const [a, b] of pairs) for (const blk of opening(a, b)) put(blk, 'c');
+}
 for (const k of placed.vents) {
     for (const b of gapBlocks([path[k]])) put(b, 'H');
     put([4 * path[k - 1].i + 2, 4 * path[k - 1].j + 2], 'Q');
@@ -945,6 +986,7 @@ if (hung.goat) console.log(`grumpy goat: hallway ${key(hung.goat.arms[0][GOAT_AR
 if (placed.caramel.length) console.log(`caramel on the path: cells ${[...placed.caramel].sort((a, b) => a - b).map((c) => `${c + 1} (${key(path[c])}, heading ${dir(c)})`).join(', ')}`);
 placed.winds.forEach((w) => console.log(`windy hallway: path cells ${w + 1}-${w + (rule.windCells ?? 4)} (${key(path[w])} ${key(path[w + (rule.windCells ?? 4) - 1])}), walked heading ${dir(w + 1)}, wind '${windLetter(w)}' ${rule.windAgainst ? 'against you' : 'with you'}`));
 placed.fogs.forEach((f) => console.log(`thick fog: path cells ${f + 1}-${f + (rule.fogCells ?? 3)} (${key(path[f])} ${key(path[f + (rule.fogCells ?? 3) - 1])}), walked heading ${dir(f + 1)}, wrong ways off it: ${hung.roots.filter((at) => at >= f && at < f + (rule.fogCells ?? 3)).length}`));
+placed.cornfields.forEach(({ c, wrong }) => console.log(`cornfield: path cells ${c + 1}-${c + CORN_CELLS} (${[...Array(CORN_CELLS).keys()].map((d) => key(path[c + d])).join(' ')}), walked heading ${[...Array(CORN_CELLS).keys()].map((d) => dir(c + d)).join(', ')}; wrong ways inside off path cells ${wrong.map((w) => hung.roots[w] + 1).join(', ')} (${wrong.map((w) => hung.chains[w].map(key).join(' ')).join('; ')})`));
 if (placed.pathCane !== undefined) console.log(`${rule.sleepy ? 'sleepy mushroom' : 'path spike'}: path cell ${placed.pathCane + 1} (${key(path[placed.pathCane])}), heading ${dir(placed.pathCane)}`);
 [...placed.sleepies].sort((a, b) => a - b).forEach((k) => console.log(`sleepy mushroom: path cell ${k + 1} (${key(path[k])}), heading ${dir(k)}`));
 if (placed.current) console.log(`water current: path cell ${placed.current.index + 1} (${key(path[placed.current.index])}), heading ${dir(placed.current.index)}, shoves into ${key(placed.current.into)}`);

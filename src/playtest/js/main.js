@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Player } from './Player.js';
-import { Maze, SWARM_HAZE, SPIN_WALL_TIME, TRAPDOOR_WARNING_TIME, SEA_LEVEL, CANNON_FUSE, CANNON_FLIGHT, CANNON_HEIGHT } from './Maze.js';
+import { Maze, SWARM_HAZE, CORN_HAZE, SPIN_WALL_TIME, TRAPDOOR_WARNING_TIME, SEA_LEVEL, CANNON_FUSE, CANNON_FLIGHT, CANNON_HEIGHT } from './Maze.js';
 import { RoomMaze } from './RoomMaze.js';
 import { Buddy } from './Buddy.js';
 import { LEVELS } from './levels.js';
@@ -105,6 +105,29 @@ const FOG_WHITE = new THREE.Color(0xeef1f4);
 // A firefly swarm (Mushroom Forest World, Level 145 on) closes in the same
 // way, but to the swarm's murky green glow instead of white
 const SWARM_COLOR = new THREE.Color(SWARM_HAZE);
+// A cornfield (Farm World, Level 156 on) closes in the same way, to the
+// corn's shady green; the corn rustles as you push through it
+const CORN_COLOR = new THREE.Color(CORN_HAZE);
+const RUSTLE_STEP_TIME = 0.45;
+let wasInCorn = false;
+let rustleStep = 0;
+function updateCornRustle(deltaTime) {
+    if (!maze.fogs?.some((f) => f.corn)) return;
+    const inCorn = !escaped && maze.fogs.some((f) => f.corn && maze.cornDepth(f, player.camera.position) > 0);
+    const moving = Math.hypot(player.velocity.x, player.velocity.z) > 0.3;
+    if (inCorn && !wasInCorn) {
+        sound.rustle(1);
+        rustleStep = RUSTLE_STEP_TIME;
+        testHooks?.emit('corn');
+    } else if (inCorn) {
+        rustleStep -= deltaTime;
+        if (rustleStep <= 0 && moving) {
+            sound.rustle(0.55);
+            rustleStep = RUSTLE_STEP_TIME;
+        }
+    }
+    wasInCorn = inCorn;
+}
 let fogView = 0; // 0 = clear, 1 = deep in the fog
 const skyLook = { color: new THREE.Color(), near: 200, far: 500 };
 let fogVeil = null; // a white shell around you, hiding what the scene's fog doesn't (the sun, the clouds far below)
@@ -399,7 +422,7 @@ function updateFog(deltaTime) {
     const ease = (from, to) => Math.exp(Math.log(from) + (Math.log(to) - Math.log(from)) * fogView);
     scene.fog.near = ease(skyLook.near, FOG_NEAR);
     scene.fog.far = ease(skyLook.far, FOG_FAR);
-    const haze = maze.fogs?.some((f) => f.swarm) ? SWARM_COLOR : FOG_WHITE;
+    const haze = maze.fogs?.some((f) => f.swarm) ? SWARM_COLOR : maze.fogs?.some((f) => f.corn) ? CORN_COLOR : FOG_WHITE;
     scene.fog.color.copy(skyLook.color).lerp(haze, fogView);
     scene.background.copy(skyLook.color).lerp(haze, fogView);
     if (!fogVeil) {
@@ -482,6 +505,7 @@ function step(deltaTime) {
     // Update player movement
     player.update(inputManager, collisionManager, deltaTime);
     updateFog(deltaTime);
+    updateCornRustle(deltaTime);
     // The rocking ship (Pirate Ship World, Level 124 on): every so often the
     // whole ship tips gently to one side and back with a soft creak, and you
     // slide a little toward the low side (stopping at walls), except near a
@@ -1230,6 +1254,7 @@ function backToStart() {
     player.resetTo(maze.getStartPosition(), maze.getStartYaw());
     player.sticky = 1;
     wasInMud = false;
+    wasInCorn = false;
     player.carried = false;
     wasOnMarshmallow = null;
     maze.resetPlatform();

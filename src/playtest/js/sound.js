@@ -4253,6 +4253,33 @@ const TUNES = {
         ],
         lead: { wave: 'sawtooth', level: 0.09, length: 0.13, brightness: 1700 },
     },
+    // Level 156 (the cornfield): mysterious, just a teeny tiny bit spooky,
+    // and adventurous, acting out the cornfield: hidden and sneaky. D minor
+    // at 92 bpm, a soft bass that tiptoes on the off-beats, and a hushed,
+    // breathy sine lead that creeps up on tiptoe (short notes with rests
+    // between, peeking round corners), ducks back down, takes a wrong turn
+    // onto a strange E-flat major bar (the teeny tiny bit spooky part), then
+    // finds its way and strides boldly up to a high A before slipping out
+    // of sight on a quiet low D.
+    farmcorn: {
+        tempo: 92,
+        bars: [[38, 'min'], [38, 'min'], [34, 'maj'], [36, 'maj'], [38, 'min'], [39, 'maj'], [33, 'maj'], [38, 'min']],
+        bass: [null, 0, null, 7, null, 0, null, 7],
+        bassLength: 0.14,
+        stabs: [3, 7],
+        stabLevel: 0.025,
+        melody: [
+            62, null, 64, null, 65, null, null, 69,
+            null, null, 67, null, 65, null, 64, null,
+            62, null, 65, null, 70, null, null, 69,
+            67, null, null, 64, 60, null, null, null,
+            62, null, 65, null, 69, null, 74, null,
+            75, null, null, 74, 70, null, 67, null,
+            69, null, 73, null, 76, null, 81, null,
+            77, null, 74, null, 62, null, null, null,
+        ],
+        lead: { wave: 'sine', level: 0.2, length: 0.2, brightness: 1100 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {
@@ -5550,6 +5577,37 @@ export class Sound {
         bubble.connect(envelope(at, 0.01, 0.18 * volume, 0.09)).connect(this.sfxBus);
         bubble.start(at);
         bubble.stop(at + 0.11);
+    }
+
+    // Farm World's cornfield (Level 156 on): dry cornstalk leaves rustling
+    // as you push through them, a soft papery swish with a few crackles.
+    // A sound effect, so the Sound effects switch turns it off.
+    rustle(volume = 1) {
+        if (!this.settings.sfx || !this.ctx) return;
+        this.onEvent('rustle');
+        const t = this.ctx.currentTime + 0.01;
+        const envelope = (at, attack, peak, length) => {
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.0001, at);
+            g.gain.exponentialRampToValueAtTime(peak, at + attack);
+            g.gain.exponentialRampToValueAtTime(0.0001, at + length);
+            return g;
+        };
+        // the swish: airy noise sweeping down
+        const swish = this.ctx.createBiquadFilter();
+        swish.type = 'bandpass';
+        swish.frequency.setValueAtTime(5200, t);
+        swish.frequency.exponentialRampToValueAtTime(2200, t + 0.3);
+        swish.Q.value = 0.9;
+        this.noiseSource(t, 0.36).connect(swish).connect(envelope(t, 0.05, 0.32 * volume, 0.34)).connect(this.sfxBus);
+        // the crackles: a few tiny dry ticks
+        for (let k = 0; k < 4; k++) {
+            const at = t + 0.03 + k * 0.07 + Math.random() * 0.03;
+            const tick = this.ctx.createBiquadFilter();
+            tick.type = 'highpass';
+            tick.frequency.value = 3500;
+            this.noiseSource(at, 0.03).connect(tick).connect(envelope(at, 0.003, 0.22 * volume, 0.025)).connect(this.sfxBus);
+        }
     }
 
     // Farm World's sprinkler (Level 155 on): a hissing spray of water with
