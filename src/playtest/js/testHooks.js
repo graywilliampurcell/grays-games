@@ -96,7 +96,7 @@ export function installTestHooks(game) {
             spinning: !!player.spinning,
             propellers: (maze.propellers ?? []).map((p) => ({ minX: p.minX, maxX: p.maxX, minZ: p.minZ, maxZ: p.maxZ, alongX: p.alongX, angle: round(p.angle), touching: p.touching, center: { x: p.center.x, z: p.center.z }, target: { x: p.target.x, z: p.target.z } })),
             chickens: (maze.chickens ?? []).map((c) => ({ hall: c.hall, coop: c.coop, home: { x: round(c.home.x), z: round(c.home.z) }, mouth: { x: round(c.mouth.x), z: round(c.mouth.z) }, x: round(c.position.x), z: round(c.position.z), mode: c.mode })),
-            goats: (maze.goats ?? []).map((g) => ({ minX: g.minX, maxX: g.maxX, minZ: g.minZ, maxZ: g.maxZ, alongX: g.alongX, lo: round(g.lo), hi: round(g.hi), s: round(g.s), facing: g.facing, walking: g.walking, time: round(g.time), cycle: round(g.cycle), walkTime: round(g.walkTime) })),
+            goats: (maze.goats ?? []).map((g) => ({ minX: g.minX, maxX: g.maxX, minZ: g.minZ, maxZ: g.maxZ, alongX: g.alongX, lo: round(g.lo), hi: round(g.hi), s: round(g.s), facing: g.facing, walking: g.walking, time: round(g.time), cycle: round(g.cycle), walkTime: round(g.walkTime), wait: round(g.wait) })),
             fogs: (maze.fogs ?? []).map((f) => ({ minX: f.minX, maxX: f.maxX, minZ: f.minZ, maxZ: f.maxZ, alongX: f.alongX, swarm: !!f.swarm, corn: !!f.corn })),
             fogView: round(game.getFogView?.() ?? 0),
             // Mushroom Forest World's sleepy mushrooms, and how long you've still got to be sleepy (half speed)

@@ -370,7 +370,8 @@ function loadLevel(level, index) {
     const options = {
         spikeRadius: level.spikeRadius ?? LEVELS[index]?.spikeRadius,
         spike2Radius: level.spike2Radius ?? LEVELS[index]?.spike2Radius,
-        golden: !!(level.finale ?? LEVELS[index]?.finale),
+        golden: !!(level.finale ?? LEVELS[index]?.finale) && !(level.barn ?? LEVELS[index]?.barn),
+        barn: !!(level.barn ?? LEVELS[index]?.barn),
         beltQuiet: level.beltQuiet ?? LEVELS[index]?.beltQuiet,
         armInterval: level.armInterval ?? LEVELS[index]?.armInterval,
         plank: level.plank ?? LEVELS[index]?.plank,

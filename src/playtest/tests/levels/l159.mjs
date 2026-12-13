@@ -191,7 +191,7 @@ if (!ONLY || ONLY === 'door') {
         g.step(30);
         return { escaped: s.escaped, text: g.text(), golden: !!g.maze().golden };
     });
-    check('brown door: escape, More levels coming soon! with Quit', r.escaped && JSON.stringify(r.text).includes('More levels coming soon!') && !r.golden, r);
+    check('brown door: escape, You did it! with Start Level 160', r.escaped && JSON.stringify(r.text).includes('Start Level 160') && !r.golden, r);
 }
 check('no page errors', errors.length === 0, errors);
 

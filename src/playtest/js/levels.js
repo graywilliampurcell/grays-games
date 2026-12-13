@@ -22,6 +22,7 @@
 // spikeRadius: size of the spike's plate (default 0.75; see Maze.js).
 // spike2Radius: the second path spike's ('Z') plate, Level 20's tighter squeeze.
 // finale: the last level of a world: golden door, confetti, its own end title.
+// barn: the exit is the big doorway of a big red barn instead (Level 160).
 
 // Levels 1-10 share the cotton candy look: fluffy pink walls on blue ground.
 const COTTON_CANDY = { wall: 0xff9fcf, floor: 0x6fb8ff, sky: 0xe6d6ff, fluffy: true };
@@ -9820,6 +9821,99 @@ export const LEVELS = [
         '#                                                CCC        #',
         '#                                                CCC        #',
         '#                                                CCC        #',
+        '#############################################################',
+        ],
+    },
+    {
+        name: 'Level 160',
+        // The big Farm finale (the Farm World finale). `SEEDS=40 node
+        // tools/find-farm-level.mjs level160 40 1600440`, seed 1600450. 15 x
+        // 15 corridors. Correct path 97 cells (start west in row 13, the big
+        // red barn's doorway east in row 3); 40 wrong ways, every one 3 cells
+        // deep. Along the path: N the first sprinkler's hallway, path cells
+        // 33-36 (row 10, heading west; M the sprinkler against its west end,
+        // the path turns south out of its last cell); k the first hay bale,
+        // path cell 39 (cell (2,11)), bouncing you west over the fence into
+        // (1,11); O the tractor's mud field, path cells 48-50 (row 8,
+        // crossed heading east); q the first grumpy goat's hallway, cells
+        // (8,8)-(12,8), crossed at path cell 56 (10,8) heading north; N the
+        // second sprinkler's hallway, path cells 59-62 (row 6, heading west),
+        // half a turn out of step with the first; c the cornfield, path cells
+        // 65-69 ((5,6) (5,5) (5,4) (4,4) (3,4)) walked north, north, north,
+        // west, west, with five whole wrong ways inside, all corn; k the
+        // second hay bale, path cell 75 (cell (5,0)), bouncing you east over
+        // the fence into (6,0); q the second grumpy goat's hallway, cells
+        // (10,0)-(10,4), crossed at path cell 86 (10,2) heading east. The two
+        // goats take turns: while one walks, the other waits at an end. The
+        // exit is the big doorway of a big red barn standing just outside
+        // the maze's east edge (barn). Confetti, the extra-long cheer and
+        // "You beat Farm World!" + "More levels coming soon!" with Quit.
+        // Music: the biggest Farm World tune.
+        theme: FARM,
+        music: 'farmfinale',
+        finale: 'You beat Farm World!',
+        barn: true,
+        layout: [
+        '#############################################################',
+        '#                       #       #       #qqq#   #       #   #',
+        '#                     k #       #       #qqq#   #       #   #',
+        '#                       #       #       #qqq#   #       #   #',
+        '#############   #############   #####   #qqq#   #####   #   #',
+        '#               #ccc#               #   #qqq#       #   #   #',
+        '#               #ccc#               #   #qqq#       #   #   #',
+        '#               #ccc#               #   #qqq#       #   #   #',
+        '#############   #ccc#   #   #####   #   #qqq#####   #   #   #',
+        '#               #ccc#   #   #       #    qqq                #',
+        '#               #ccc#   #   #       #    qqq                #',
+        '#               #ccc#   #   #       #    qqq                #',
+        '#############   #ccc#   #   #########   #qqq#########   #####',
+        '#               #ccc#   #               #qqq#           #   #',
+        '#               #ccc#   #               #qqq#           #   D',
+        '#               #ccc#   #               #qqq#           #   #',
+        '#############   #ccc#############   #   #qqq#   #########   #',
+        '#ccccccccccccccccccccccc#ccccccc#   #   #qqq#               #',
+        '#ccccccccccccccccccccccc#ccccccc#   #   #qqq#               #',
+        '#ccccccccccccccccccccccc#ccccccc#   #   #qqq#               #',
+        '#############ccc#ccc#ccc#ccc#####   #   #########   #   #   #',
+        '#   #   #ccccccc#ccc#ccccccc#       #       #   #   #   #   #',
+        '#   #   #ccccccc#ccc#ccccccc#       #       #   #   #   #   #',
+        '#   #   #ccccccc#ccc#ccccccc#       #       #   #   #   #   #',
+        '#   #   #ccc#####ccc#ccc#####################   #   #   #   #',
+        '#   #   #ccc#   #ccc#ccc#MNNNNNNNNNNNNNN    #   #   #   #   #',
+        '#   #   #ccc#   #ccc#ccc#MNNNNNNNNNNNNNN  P #   #   #   #   #',
+        '#   #   #ccc#   #ccc#ccc#NNNNNNNNNNNNNNN    #   #   #   #   #',
+        '#   #   #####   #ccc#   #   #############   #   #   #   #   #',
+        '#   #   #       #ccc#                   #       #   #   #   #',
+        '#   #   #       #ccc#                   #       #   #   #   #',
+        '#   #   #       #ccc#                   #       #   #   #   #',
+        '#   #   #   #############################   #################',
+        '#                OOOOOOOOOOO    #qqqqqqqqqqqqqqqqqqq#       #',
+        '#                OOOOOOOOOOO    #qqqqqqqqqqqqqqqqqqq#       #',
+        '#                OOOOOOOOOOO    #qqqqqqqqqqqqqqqqqqq#       #',
+        '#   #########   #############   #########   #############   #',
+        '#   #           #                           #           #   #',
+        '#   #           #                           #           #   #',
+        '#   #           #                           #           #   #',
+        '#   #################################################   #   #',
+        '#               #MNNNNNNNNNNNNNN                            #',
+        '#               #MNNNNNNNNNNNNNN  P                         #',
+        '#               #NNNNNNNNNNNNNNN                            #',
+        '#   #############   #####################   #############   #',
+        '#       #           #           #           #           #   #',
+        '#       # k         #           #           #           #   #',
+        '#       #           #           #           #           #   #',
+        '#   #########################   #############   #########   #',
+        '#           #           #           #                   #   #',
+        '#           #           #           #                   #   #',
+        '#           #           #           #                   #   #',
+        '#####################   #   #####   #   #####   #   #   #   #',
+        '#                           #       #   #       #   #   #   #',
+        '# S                         #       #   #       #   #   #   #',
+        '#                           #       #   #       #   #   #   #',
+        '#   #########   #############   #   #   #   #####   #   #   #',
+        '#           #           #       #       #   #       #       #',
+        '#           #           #       #       #   #       #       #',
+        '#           #           #       #       #   #       #       #',
         '#############################################################',
         ],
     },

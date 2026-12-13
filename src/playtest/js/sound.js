@@ -4357,6 +4357,43 @@ const TUNES = {
         ],
         lead: { wave: 'triangle', level: 0.18, length: 0.16, brightness: 1400 },
     },
+    // Level 160 (the Farm World finale): the biggest Farm World tune, still
+    // mysterious, just a teeny tiny bit spooky, and adventurous. D minor at
+    // 116 bpm, sixteen bars (twice as long as the others) with a stomping
+    // bass and a bright square lead. It walks through the whole farm: the
+    // grumpy goat's heavy stomps, the hay bale's bouncing leaps, the tractor
+    // chugging on repeated notes, a strange E-flat major bar that slides down
+    // to A (the teeny tiny bit spooky part), the sprinkler's circling spray,
+    // the cornfield's sneaky steps with rests between, then a bold climb over
+    // A major up to the top and home.
+    farmfinale: {
+        tempo: 116,
+        bars: [[38, 'min'], [38, 'min'], [34, 'maj'], [36, 'maj'], [38, 'min'], [43, 'min'], [39, 'maj'], [45, 'maj'],
+            [38, 'min'], [41, 'maj'], [36, 'maj'], [34, 'maj'], [43, 'min'], [39, 'maj'], [45, 'maj'], [38, 'min']],
+        bass: [0, null, 7, null, 0, 7, null, 12],
+        bassLength: 0.16,
+        stabs: [2, 6],
+        stabLevel: 0.03,
+        melody: [
+            62, null, 62, null, 65, null, 62, null,
+            69, null, null, 67, 65, null, 62, null,
+            70, 62, 70, 62, 74, null, 70, null,
+            72, 64, 72, 64, 76, null, 79, null,
+            62, 62, 65, 65, 69, 69, 65, 65,
+            67, 67, 70, 70, 74, null, 72, 70,
+            70, null, 67, null, 63, null, null, 66,
+            64, null, 61, null, 57, null, null, null,
+            62, 65, 69, 74, 69, 65, 62, 65,
+            69, 72, 77, 72, 69, 72, 77, 81,
+            79, 76, 72, 67, 64, null, null, null,
+            65, null, null, 62, null, null, 58, null,
+            67, null, 70, null, null, 74, null, null,
+            75, null, 74, null, 70, null, 67, null,
+            69, null, 73, null, 76, null, 81, null,
+            86, null, 81, null, 74, null, null, null,
+        ],
+        lead: { wave: 'square', level: 0.13, length: 0.17, brightness: 1600 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {

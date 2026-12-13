@@ -1271,6 +1271,9 @@ const sprinklerSpraying = (time) => time >= SPRINKLER_FIRST && time < SPRINKLER_
 // turns round and walks back, forever, on a fixed cycle (the game step, so
 // he freezes while paused; resets to the start don't touch it). He fills the
 // hallway's width, GOAT_LENGTH along it: touching him is "Ouch!".
+// Two goats in one level (Level 160) take turns: each waits at an end of
+// his hallway for as long as the other takes to walk his, so while one is
+// walking the other is always waiting.
 const GOAT_SPEED = 3.75;
 const GOAT_WAIT = 1.0;
 const GOAT_LENGTH = 1.9;
@@ -2861,7 +2864,7 @@ export class Maze {
     // warning (Level 82: BELT_QUIET_TIME)
     // armInterval: how often each robot-arm belt sends an arm (one number,
     // or one per arm belt in layout order; ARM_INTERVAL normally)
-    constructor(scene, layout, theme = DEFAULT_THEME, { wallHeight = 4, spikeRadius = SPIKE_RADIUS, spike2Radius = spikeRadius, golden = false, beltQuiet = BELT_QUIET_TIME, armInterval = ARM_INTERVAL, plank = 0, rocking = false } = {}) {
+    constructor(scene, layout, theme = DEFAULT_THEME, { wallHeight = 4, spikeRadius = SPIKE_RADIUS, spike2Radius = spikeRadius, golden = false, barn = false, beltQuiet = BELT_QUIET_TIME, armInterval = ARM_INTERVAL, plank = 0, rocking = false } = {}) {
         this.beltQuietTime = beltQuiet;
         // Pirate Ship World: the whole ship rocks from side to side (Level 124 on)
         this.rocking = rocking ? { phase: 'calm', timer: ROCK_CALM_TIME, side: 1, angle: 0, tip: 0 } : null;
@@ -2870,6 +2873,9 @@ export class Maze {
         this.spikeRadius = spikeRadius;
         this.spike2Radius = spike2Radius;
         this.golden = golden;
+        // Level 160 (the Farm World finale): the exit is the big doorway of a
+        // big red barn standing just outside the maze's edge
+        this.barn = barn;
         this.scene = scene;
         this.theme = theme;
         // Everything this maze adds to the scene, so it can be taken away again
@@ -3112,11 +3118,23 @@ export class Maze {
             g.lo = (g.alongX ? g.minX : g.minZ) + GOAT_LENGTH / 2;
             g.hi = (g.alongX ? g.maxX : g.maxZ) - GOAT_LENGTH / 2;
             g.walkTime = (g.hi - g.lo) / GOAT_SPEED;
-            g.cycle = 2 * (g.walkTime + GOAT_WAIT);
+            g.wait = GOAT_WAIT;
+            g.cycle = 2 * (g.walkTime + g.wait);
             g.center = new THREE.Vector3((g.minX + g.maxX) / 2, 0, (g.minZ + g.maxZ) / 2);
-            this.goatPose(g);
             return g;
         });
+        // Two goats take turns: both walk at the slower one's pace, each waits
+        // one walk long at the ends, and the second starts out waiting at his
+        // west or north end while the first walks
+        if (this.goats.length === 2) {
+            const walk = Math.max(...this.goats.map((g) => g.walkTime));
+            this.goats.forEach((g, index) => {
+                // (each a hair into his phase, the second a millisecond behind,
+                // so rounding never has them both walking at a hand-over)
+                Object.assign(g, { walkTime: walk, wait: walk, cycle: 4 * walk, time: index ? 3 * walk + 0.001 : 0.002 });
+            });
+        }
+        for (const g of this.goats) this.goatPose(g);
         // Each chasing chicken: her hallway, and the coop that touches it
         const box = (blocks) => {
             const xs = blocks.map((b) => b.x);
@@ -3158,7 +3176,7 @@ export class Maze {
         });
         // Each separate gap (a group of touching 'O' blocks) gets its own platform (Level 23 has two)
         this.plankGapsMarked = gapBlocks.some((b) => b.fast);
-        this.platforms = groupBlocks(gapBlocks).map((blocks) => this.setUpPlatform(blocks));
+        this.platforms = groupBlocks(gapBlocks).map((blocks) => this.setUpPlatform(blocks, trampolineCells));
         // Two rainbow bridges (Level 139 on) keep their own cycles: each later
         // one starts where the one before it is about to vanish, so they're
         // never solid and gone at the same moments
@@ -5234,8 +5252,143 @@ export class Maze {
     }
 
     // Brown door with a rusty knob and four windows, set into an outer wall
+    // (barn: the big red barn's doorway instead)
     createDoor() {
-        const door = new THREE.Group();
+        const door = this.barn ? this.createBarn() : new THREE.Group();
+        if (!this.barn) this.addDoorPanel(door);
+        // Stand the door against the inside face of its wall, facing into the maze
+        const { x, z } = this.doorBlock;
+        const inside = {
+            east: [x, z + 0.5],
+            west: [x + 1, z + 0.5],
+            north: [x + 0.5, z + 1],
+            south: [x + 0.5, z],
+        }[this.doorEdge()];
+        this.doorPosition = new THREE.Vector3(inside[0], 0, inside[1]);
+        door.position.copy(this.doorPosition);
+        door.rotation.y = EDGES[this.doorEdge()].doorYaw;
+        this.root.add(door);
+        // The fossil hunt: a big padlock on the door until all 3 fossils are found
+        if (this.fossils?.length) {
+            const lock = this.createDoorLock();
+            lock.position.set(0, 1.15, 0.3);
+            door.add(lock);
+            this.doorLock = { object: lock, pop: null };
+        }
+    }
+
+    // The Farm World finale's big red barn, in the door's own frame: +z
+    // faces into the maze, the outer wall runs from z = 0 back to z = -1,
+    // and the barn stands just behind it, so its red front, white trim,
+    // roof and hayloft show high over the outer wall. In the wall's inside
+    // face: the barn's big doorway, as wide as the corridor nearly, a white
+    // frame round the dark, hay-strewn inside with a warm lantern glowing.
+    // Walking into the doorway finishes the level.
+    createBarn() {
+        const barn = new THREE.Group();
+        const red = new THREE.MeshStandardMaterial({ color: BARN_RED, roughness: 0.85 });
+        const white = new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.8 });
+        const roofMaterial = new THREE.MeshStandardMaterial({ color: 0x5a3b2a, roughness: 0.9 });
+        const dark = new THREE.MeshStandardMaterial({ color: 0x24160c, roughness: 1 });
+        // The barn itself: 11 wide, 10 deep, walls 7 tall, behind the outer wall
+        const width = 11;
+        const deep = 10;
+        const wallTall = 7;
+        const back = -1.05;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(width, wallTall, deep), red);
+        body.position.set(0, wallTall / 2, back - deep / 2);
+        barn.add(body);
+        // Vertical board lines on the front, so it reads as wooden boards
+        for (let bx = -width / 2 + 0.5; bx < width / 2; bx += 0.75) {
+            const line = new THREE.Mesh(new THREE.BoxGeometry(0.05, wallTall - 0.2, 0.04), new THREE.MeshStandardMaterial({ color: 0x8a2219, roughness: 1 }));
+            line.position.set(bx, wallTall / 2, back + 0.02);
+            barn.add(line);
+        }
+        // A gambrel roof: steep lower slopes, then a gentle top, with its gable
+        // front filled in red and edged in white
+        const gable = new THREE.Shape();
+        gable.moveTo(-width / 2 - 0.4, 0);
+        gable.lineTo(width / 2 + 0.4, 0);
+        gable.lineTo(width / 2 - 1.2, 2.6);
+        gable.lineTo(0, 4.0);
+        gable.lineTo(-width / 2 + 1.2, 2.6);
+        gable.lineTo(-width / 2 - 0.4, 0);
+        const roofGeometry = new THREE.ExtrudeGeometry(gable, { depth: deep + 0.6, bevelEnabled: false });
+        const roof = new THREE.Mesh(roofGeometry, roofMaterial);
+        roof.position.set(0, wallTall, back - deep - 0.3);
+        barn.add(roof);
+        const front = new THREE.Shape();
+        front.moveTo(-width / 2, 0);
+        front.lineTo(width / 2, 0);
+        front.lineTo(width / 2 - 1.5, 2.35);
+        front.lineTo(0, 3.6);
+        front.lineTo(-width / 2 + 1.5, 2.35);
+        front.lineTo(-width / 2, 0);
+        const face = new THREE.Mesh(new THREE.ShapeGeometry(front), red);
+        face.position.set(0, wallTall, back + 0.31);
+        barn.add(face);
+        // White trim: the barn's corners, eaves and the edges of its gable
+        for (const sx of [-1, 1]) {
+            const corner = new THREE.Mesh(new THREE.BoxGeometry(0.35, wallTall, 0.12), white);
+            corner.position.set(sx * (width / 2 - 0.17), wallTall / 2, back + 0.08);
+            barn.add(corner);
+        }
+        const eave = new THREE.Mesh(new THREE.BoxGeometry(width, 0.3, 0.14), white);
+        eave.position.set(0, wallTall, back + 0.36);
+        barn.add(eave);
+        const trimEdge = (ax, ay, bx, by) => {
+            const len = Math.hypot(bx - ax, by - ay);
+            const edge = new THREE.Mesh(new THREE.BoxGeometry(len, 0.28, 0.14), white);
+            edge.position.set((ax + bx) / 2, wallTall + (ay + by) / 2, back + 0.36);
+            edge.rotation.z = Math.atan2(by - ay, bx - ax);
+            barn.add(edge);
+        };
+        trimEdge(-width / 2, 0, -width / 2 + 1.5, 2.35);
+        trimEdge(-width / 2 + 1.5, 2.35, 0, 3.6);
+        trimEdge(0, 3.6, width / 2 - 1.5, 2.35);
+        trimEdge(width / 2 - 1.5, 2.35, width / 2, 0);
+        // The hayloft door up in the gable: red with a white frame and X, a
+        // little hay sticking out under it, and a hay hook beam over it
+        const loft = new THREE.Group();
+        const loftFrame = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.0, 0.1), white);
+        loft.add(loftFrame);
+        const loftDoor = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.7, 0.12), red);
+        loftDoor.position.z = 0.02;
+        loft.add(loftDoor);
+        for (const sign of [-1, 1]) {
+            const brace = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.14, 0.05), white);
+            brace.rotation.z = sign * Math.atan2(1.7, 1.9);
+            brace.position.z = 0.1;
+            loft.add(brace);
+        }
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 1.2), new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 1 }));
+        beam.position.set(0, 1.35, 0.5);
+        loft.add(beam);
+        loft.position.set(0, wallTall + 1.5, back + 0.4);
+        barn.add(loft);
+        // The big doorway in the outer wall's inside face: a wide white frame,
+        // the dark barn inside with straw on its floor and a warm lantern glow
+        const doorWidth = 2.55;
+        const doorTall = 3.5;
+        const inside = new THREE.Mesh(new THREE.BoxGeometry(doorWidth, doorTall, 0.04), dark);
+        inside.position.set(0, doorTall / 2, 0.03);
+        barn.add(inside);
+        const straw = new THREE.Mesh(new THREE.BoxGeometry(doorWidth - 0.1, 0.5, 0.05), new THREE.MeshStandardMaterial({ color: 0xd9b44a, roughness: 1 }));
+        straw.position.set(0, 0.25, 0.06);
+        barn.add(straw);
+        const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), new THREE.MeshStandardMaterial({ color: 0xffcf6a, emissive: 0xffa020, emissiveIntensity: 1.2 }));
+        lantern.position.set(0.9, 2.6, 0.08);
+        barn.add(lantern);
+        for (const [w, h, px, py] of [[0.2, doorTall + 0.2, -doorWidth / 2 - 0.1, (doorTall + 0.2) / 2], [0.2, doorTall + 0.2, doorWidth / 2 + 0.1, (doorTall + 0.2) / 2], [doorWidth + 0.4, 0.2, 0, doorTall + 0.1]]) {
+            const piece = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.1), white);
+            piece.position.set(px, py, 0.06);
+            barn.add(piece);
+        }
+        return barn;
+    }
+
+    // The ordinary exit door's frame, panel, windows and knob
+    addDoorPanel(door) {
         const doorWidth = 1.4;
         const doorHeight = 2.4;
 
@@ -5277,26 +5430,6 @@ export class Maze {
         );
         knob.position.set(0.5, 1.1, 0.2);
         door.add(knob);
-
-        // Stand the door against the inside face of its wall, facing into the maze
-        const { x, z } = this.doorBlock;
-        const inside = {
-            east: [x, z + 0.5],
-            west: [x + 1, z + 0.5],
-            north: [x + 0.5, z + 1],
-            south: [x + 0.5, z],
-        }[this.doorEdge()];
-        this.doorPosition = new THREE.Vector3(inside[0], 0, inside[1]);
-        door.position.copy(this.doorPosition);
-        door.rotation.y = EDGES[this.doorEdge()].doorYaw;
-        this.root.add(door);
-        // The fossil hunt: a big padlock on the door until all 3 fossils are found
-        if (this.fossils?.length) {
-            const lock = this.createDoorLock();
-            lock.position.set(0, 1.15, 0.3);
-            door.add(lock);
-            this.doorLock = { object: lock, pop: null };
-        }
     }
 
     // A small cluster of metal spikes on the floor, its plate `radius` across from the middle
@@ -7166,7 +7299,9 @@ export class Maze {
     // The gap ('O' blocks, a rectangle right across a straight corridor) and
     // its platform. The platform slides along the gap's long side between its
     // two ends; `at` is how far its near end is from the gap's low end.
-    setUpPlatform(blocks) {
+    // (bounces: hay bale / cloud trampoline cells, whose bounce over the
+    // fence counts as a way on when finding the start's side)
+    setUpPlatform(blocks, bounces = []) {
         const xs = blocks.map((b) => b.x);
         const zs = blocks.map((b) => b.z);
         const gap = { minX: Math.min(...xs), maxX: Math.max(...xs) + 1, minZ: Math.min(...zs), maxZ: Math.max(...zs) + 1 };
@@ -7175,7 +7310,13 @@ export class Maze {
         const low = this.theme.mushroom ? -CAP_OVERHANG : 0;
         const high = span - PLATFORM_LENGTH - low;
         // Which end is on the start's side: walk the floor from the start without crossing the gap
+        // (bouncing over the fence from a hay bale, Level 160)
         const inGap = (x, z) => x >= gap.minX && x < gap.maxX && z >= gap.minZ && z < gap.maxZ;
+        const bounceTo = new Map();
+        for (const { x, z } of bounces) {
+            const open = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => this.grid[x + 2 * dx]?.[z + 2 * dz] === 0);
+            if (open.length === 1) bounceTo.set(`${x},${z}`, [x - 4 * open[0][0], z - 4 * open[0][1]]);
+        }
         const seen = new Set();
         const todo = [[Math.floor(this.startPosition.x), Math.floor(this.startPosition.z)]];
         while (todo.length) {
@@ -7183,6 +7324,7 @@ export class Maze {
             if (seen.has(`${x},${z}`) || this.grid[x]?.[z] !== 0 || inGap(x, z)) continue;
             seen.add(`${x},${z}`);
             todo.push([x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]);
+            if (bounceTo.has(`${x},${z}`)) todo.push(bounceTo.get(`${x},${z}`));
         }
         const midX = Math.floor((gap.minX + gap.maxX) / 2);
         const midZ = Math.floor((gap.minZ + gap.maxZ) / 2);
@@ -10374,12 +10516,12 @@ export class Maze {
         let s, facing, turn = 0, walking = false;
         if (t < w) {
             s = g.lo + (g.hi - g.lo) * (t / w); facing = 1; walking = true;
-        } else if (t < w + GOAT_WAIT) {
-            s = g.hi; facing = 1; turn = (t - w) / GOAT_WAIT;
-        } else if (t < 2 * w + GOAT_WAIT) {
-            s = g.hi - (g.hi - g.lo) * ((t - w - GOAT_WAIT) / w); facing = -1; walking = true;
+        } else if (t < w + g.wait) {
+            s = g.hi; facing = 1; turn = Math.min(1, (t - w) / GOAT_WAIT);
+        } else if (t < 2 * w + g.wait) {
+            s = g.hi - (g.hi - g.lo) * ((t - w - g.wait) / w); facing = -1; walking = true;
         } else {
-            s = g.lo; facing = -1; turn = (t - 2 * w - GOAT_WAIT) / GOAT_WAIT;
+            s = g.lo; facing = -1; turn = Math.min(1, (t - 2 * w - g.wait) / GOAT_WAIT);
         }
         Object.assign(g, { s, facing, turn, walking });
         return g;
