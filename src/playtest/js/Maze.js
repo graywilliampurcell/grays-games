@@ -1275,6 +1275,19 @@ const GOAT_SPEED = 3.75;
 const GOAT_WAIT = 1.0;
 const GOAT_LENGTH = 1.9;
 
+// Farm World's chasing chicken (Level 158 on): she lives in a one-cell coop
+// ('o' blocks) off the first cell of a straight hallway ('n' blocks, 5
+// corridor cells). Once you're in the hallway within CHICKEN_SEE of her
+// (about 2 corridor cells) she runs out flapping and chases you at
+// CHICKEN_SPEED (about 80% of walking speed, which tops out near 7.5), only
+// inside the hallway. Touching her is "Ouch!". When you leave the hallway, or
+// on any reset, she goes back to her coop. She only moves while the game
+// steps, so she freezes while paused.
+const CHICKEN_SPEED = 6.0;
+const CHICKEN_SEE = 8;
+const CHICKEN_RADIUS = 0.45;
+const CHICKEN_FLAP_TIME = 0.35;
+
 // Ice World's thin ice (Level 73 on): one corridor cell of dark, cracked ice
 // on the path. Once any part of you has been on it for THIN_ICE_TIME seconds
 // in a row it breaks (back to the start); stepping off starts the count again.
@@ -2939,6 +2952,9 @@ export class Maze {
         const fogBlocks = [];
         // A grumpy goat's hallway ('q' blocks; Farm World, Level 153 on)
         const goatBlocks = [];
+        // A chasing chicken's hallway ('n') and coop ('o'; Farm World, Level 158 on)
+        const chickenBlocks = [];
+        const coopBlocks = [];
         // A cornfield ('c' blocks; Farm World, Level 156 on)
         const cornBlocks = [];
         for (let x = 0; x < this.width; x++) {
@@ -2982,6 +2998,8 @@ export class Maze {
                 if (ch === 'k') trampolineCells.push({ x, z });
                 if (ch === 'g') fogBlocks.push({ x, z });
                 if (ch === 'q') goatBlocks.push({ x, z });
+                if (ch === 'n') chickenBlocks.push({ x, z });
+                if (ch === 'o') coopBlocks.push({ x, z });
                 if (ch === 'c') cornBlocks.push({ x, z });
             }
         }
@@ -3098,6 +3116,29 @@ export class Maze {
             g.center = new THREE.Vector3((g.minX + g.maxX) / 2, 0, (g.minZ + g.maxZ) / 2);
             this.goatPose(g);
             return g;
+        });
+        // Each chasing chicken: her hallway, and the coop that touches it
+        const box = (blocks) => {
+            const xs = blocks.map((b) => b.x);
+            const zs = blocks.map((b) => b.z);
+            return { minX: Math.min(...xs), maxX: Math.max(...xs) + 1, minZ: Math.min(...zs), maxZ: Math.max(...zs) + 1 };
+        };
+        const coops = groupBlocks(coopBlocks).map(box);
+        this.chickens = groupBlocks(chickenBlocks).map((blocks) => {
+            const hall = box(blocks);
+            hall.alongX = hall.maxX - hall.minX > hall.maxZ - hall.minZ;
+            const coop = coops.find((c) => c.minX <= hall.maxX && c.maxX >= hall.minX && c.minZ <= hall.maxZ && c.maxZ >= hall.minZ) ?? coops[0];
+            // Home: the middle of the coop's cell (the coop box includes the
+            // opening, so its far 3 blocks); the mouth: where the coop opens
+            // into the hallway, one unit inside it
+            const fx = coop.maxX - coop.minX === 4 ? (coop.minX < hall.minX ? coop.minX + 1.5 : coop.maxX - 1.5) : (coop.minX + coop.maxX) / 2;
+            const fz = coop.maxZ - coop.minZ === 4 ? (coop.minZ < hall.minZ ? coop.minZ + 1.5 : coop.maxZ - 1.5) : (coop.minZ + coop.maxZ) / 2;
+            const home = new THREE.Vector3(fx, 0, fz);
+            const mouth = new THREE.Vector3(
+                Math.min(hall.maxX - 1, Math.max(hall.minX + 1, fx)), 0,
+                Math.min(hall.maxZ - 1, Math.max(hall.minZ + 1, fz)));
+            const c = { hall, coop, home, mouth, position: home.clone(), mode: 'home', heading: Math.atan2(mouth.x - home.x, mouth.z - home.z), time: 0, flapTime: 0 };
+            return c;
         });
         // How you hear each snowman (Gray, 2026-10-16): how far every floor
         // block is from his hallway along the corridors, and, like a steam
@@ -3492,6 +3533,7 @@ export class Maze {
         for (const t of this.trampolines) this.createTrampoline(t);
         for (const f of this.fogs) this.createFog(f);
         for (const g of this.goats) this.createGoat(g);
+        for (const c of this.chickens) this.createChicken(c);
         this.scene.add(this.root);
     }
 
@@ -10459,6 +10501,202 @@ export class Maze {
         g.legs.forEach((leg, k) => { leg.rotation.x = (k === 0 || k === 3 ? 1 : -1) * step * 0.45; });
         g.body.position.y = g.walking ? Math.abs(step) * 0.08 : 0;
         g.head.rotation.y = g.walking ? 0 : Math.sin(g.time * 14) * 0.2 * Math.sin(Math.PI * g.turn);
+    }
+
+    // Is the point inside the chicken's hallway?
+    inChickenHall(c, point) {
+        return point.x >= c.hall.minX && point.x <= c.hall.maxX && point.z >= c.hall.minZ && point.z <= c.hall.maxZ;
+    }
+
+    // Is the point in the coop or its opening (not yet in the hallway)?
+    inChickenCoop(c, point) {
+        return !this.inChickenHall(c, point) && point.x >= c.coop.minX && point.x <= c.coop.maxX && point.z >= c.coop.minZ && point.z <= c.coop.maxZ;
+    }
+
+    // Move the chicken up to `most` toward a target. Between her coop and
+    // the hallway she keeps to the lane from home straight to the mouth
+    // (where the coop opens into the hallway, one unit in); inside the
+    // hallway she stays a body's width from its walls
+    moveChicken(c, target, most) {
+        const p = c.position;
+        const u = c.home.clone().sub(c.mouth).normalize();
+        const t = (p.x - c.mouth.x) * u.x + (p.z - c.mouth.z) * u.z;
+        const inLane = t >= -1e-3 && Math.hypot(p.x - c.mouth.x - t * u.x, p.z - c.mouth.z - t * u.z) < 1e-3;
+        const goal = new THREE.Vector3();
+        if (this.inChickenCoop(c, target)) goal.copy(inLane ? target : c.mouth);
+        else if (inLane && t > 1e-3) goal.copy(c.mouth);
+        else goal.set(
+            Math.min(c.hall.maxX - CHICKEN_RADIUS, Math.max(c.hall.minX + CHICKEN_RADIUS, target.x)), 0,
+            Math.min(c.hall.maxZ - CHICKEN_RADIUS, Math.max(c.hall.minZ + CHICKEN_RADIUS, target.z)));
+        const dx = goal.x - p.x;
+        const dz = goal.z - p.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 1e-6) return 0;
+        if (d > 0.05) c.heading = Math.atan2(dx, dz);
+        const go = Math.min(d, most);
+        if (go === d) { p.x = goal.x; p.z = goal.z; } else { p.x += (dx / d) * go; p.z += (dz / d) * go; }
+        return most - go;
+    }
+
+    // Send every chicken straight home (any reset)
+    resetChickens() {
+        for (const c of this.chickens ?? []) {
+            c.position.copy(c.home);
+            c.mode = 'home';
+            c.heading = Math.atan2(c.mouth.x - c.home.x, c.mouth.z - c.home.z);
+            this.showChicken(c);
+        }
+    }
+
+    // Step every chicken (only while playing) and say what happened:
+    // [{ chicken, event: 'chase' | 'flap' | 'home' | 'catch' }]
+    updateChickens(dt, point, radius) {
+        const events = [];
+        for (const c of this.chickens ?? []) {
+            c.time += dt;
+            const inHall = point && this.inChickenHall(c, point);
+            const near = point && Math.hypot(point.x - c.position.x, point.z - c.position.z) <= CHICKEN_SEE;
+            if (c.mode !== 'chase' && inHall && near) {
+                c.mode = 'chase';
+                c.flapTime = 0;
+                events.push({ chicken: c, event: 'chase' });
+            } else if (c.mode === 'chase' && !inHall) {
+                c.mode = 'back';
+            }
+            if (c.mode === 'chase') {
+                // Run at you: out through the mouth, then straight at you
+                let left = CHICKEN_SPEED * dt;
+                for (let k = 0; k < 3 && left > 1e-6; k++) left = this.moveChicken(c, point, left);
+                c.flapTime -= dt;
+                if (c.flapTime <= 0) {
+                    c.flapTime = CHICKEN_FLAP_TIME;
+                    events.push({ chicken: c, event: 'flap' });
+                }
+                if (Math.hypot(point.x - c.position.x, point.z - c.position.z) < radius + CHICKEN_RADIUS) events.push({ chicken: c, event: 'catch' });
+            } else if (c.mode === 'back') {
+                let left = CHICKEN_SPEED * dt;
+                for (let k = 0; k < 3 && left > 1e-6; k++) left = this.moveChicken(c, c.home, left);
+                if (c.position.distanceTo(c.home) < 1e-3) {
+                    c.mode = 'home';
+                    events.push({ chicken: c, event: 'home' });
+                }
+            }
+            this.showChicken(c);
+        }
+        return events;
+    }
+
+    // A plump white farm chicken: a round white body, a tail of white
+    // feathers, wings that flap while she runs, a small head with a red comb
+    // and wattle, a yellow beak, black eyes and two thin orange legs. Her
+    // coop: straw on the floor, a nest of eggs at the back and a little
+    // red roof over its doorway
+    createChicken(c) {
+        const group = new THREE.Group();
+        const body = new THREE.Group();
+        group.add(body);
+        const white = new THREE.MeshStandardMaterial({ color: 0xfbf8f0, roughness: 0.95 });
+        const red = new THREE.MeshStandardMaterial({ color: 0xd8262b, roughness: 0.7 });
+        const yellow = new THREE.MeshStandardMaterial({ color: 0xf2b630, roughness: 0.6 });
+        const orange = new THREE.MeshStandardMaterial({ color: 0xe88a1a, roughness: 0.7 });
+        const black = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4 });
+        const trunk = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 12), white);
+        trunk.scale.set(0.9, 0.85, 1.1);
+        trunk.position.y = 0.75;
+        body.add(trunk);
+        const tail = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 10), white);
+        tail.position.set(0, 1.0, -0.45);
+        tail.rotation.x = -0.8;
+        body.add(tail);
+        const head = new THREE.Group();
+        head.position.set(0, 1.18, 0.33);
+        const skull = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), white);
+        const comb = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.24), red);
+        comb.position.set(0, 0.22, 0.02);
+        const wattle = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), red);
+        wattle.scale.set(1, 1.6, 1);
+        wattle.position.set(0, -0.12, 0.17);
+        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 8), yellow);
+        beak.rotation.x = Math.PI / 2;
+        beak.position.set(0, -0.01, 0.24);
+        head.add(skull, comb, wattle, beak);
+        for (const side of [-1, 1]) {
+            const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), black);
+            eye.position.set(side * 0.13, 0.05, 0.12);
+            head.add(eye);
+        }
+        body.add(head);
+        const wings = [];
+        for (const side of [-1, 1]) {
+            const shoulder = new THREE.Group();
+            shoulder.position.set(side * 0.36, 0.92, 0.05);
+            const wing = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), white);
+            wing.scale.set(0.25, 0.7, 1);
+            wing.position.set(side * 0.05, -0.12, -0.05);
+            shoulder.add(wing);
+            body.add(shoulder);
+            wings.push({ shoulder, side });
+        }
+        const legs = [];
+        for (const side of [-1, 1]) {
+            const hip = new THREE.Group();
+            hip.position.set(side * 0.14, 0.42, 0);
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 6), orange);
+            leg.position.y = -0.21;
+            const foot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.18), orange);
+            foot.position.set(0, -0.41, 0.05);
+            hip.add(leg, foot);
+            group.add(hip);
+            legs.push(hip);
+        }
+        this.root.add(group);
+        // Her coop: straw, a nest with eggs, a little red roof over the doorway
+        const coop = new THREE.Group();
+        const straw = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.8), new THREE.MeshStandardMaterial({ color: 0xe0c060, roughness: 1 }));
+        straw.rotation.x = -Math.PI / 2;
+        straw.position.set(c.home.x, 0.015, c.home.z);
+        coop.add(straw);
+        const back = c.home.clone().sub(c.mouth).normalize();
+        const nest = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.14, 8, 16), new THREE.MeshStandardMaterial({ color: 0xb08a3a, roughness: 1 }));
+        nest.rotation.x = -Math.PI / 2;
+        nest.position.set(c.home.x + back.x * 1.0, 0.12, c.home.z + back.z * 1.0);
+        coop.add(nest);
+        for (const [ox, oz] of [[-0.1, 0], [0.12, 0.06], [0, -0.13]]) {
+            const egg = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshStandardMaterial({ color: 0xfff6e8, roughness: 0.6 }));
+            egg.scale.set(1, 1.3, 1);
+            egg.position.set(nest.position.x + ox, 0.16, nest.position.z + oz);
+            coop.add(egg);
+        }
+        // The roof: a little red gable roof on top of the coop's walls, its
+        // ridge running from the doorway to the back
+        const gable = new THREE.Shape();
+        gable.moveTo(-2.1, 0);
+        gable.lineTo(2.1, 0);
+        gable.lineTo(0, 1.2);
+        gable.lineTo(-2.1, 0);
+        const roofGeometry = new THREE.ExtrudeGeometry(gable, { depth: 4.2, bevelEnabled: false });
+        roofGeometry.translate(0, 0, -2.1);
+        const roof = new THREE.Mesh(roofGeometry, new THREE.MeshStandardMaterial({ color: BARN_RED, roughness: 0.8 }));
+        roof.position.set(c.home.x, this.height, c.home.z);
+        roof.rotation.y = Math.atan2(back.x, back.z);
+        coop.add(roof);
+        this.root.add(coop);
+        Object.assign(c, { group, body, wings, legs, head, coopGroup: coop });
+        this.showChicken(c);
+    }
+
+    showChicken(c) {
+        if (!c.group) return;
+        c.group.position.set(c.position.x, 0, c.position.z);
+        c.group.rotation.y = c.heading;
+        const running = c.mode !== 'home';
+        const step = running ? Math.sin(c.time * 22) : 0;
+        c.legs.forEach((leg, k) => { leg.rotation.x = (k ? 1 : -1) * step * 0.7; });
+        c.body.position.y = running ? Math.abs(step) * 0.1 : 0;
+        // Flapping wings while she runs; a little head bob (pecking) at home
+        const flap = c.mode === 'chase' ? Math.sin(c.time * 30) * 0.9 + 0.6 : running ? Math.sin(c.time * 12) * 0.2 : 0;
+        for (const { shoulder, side } of c.wings) shoulder.rotation.z = side * Math.max(0, flap);
+        c.head.rotation.x = running ? -0.2 : Math.max(0, Math.sin(c.time * 3)) ** 8 * 0.9;
     }
 
     // ---- Mushroom Forest World (Levels 141-150) ----

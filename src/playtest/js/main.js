@@ -160,6 +160,8 @@ let atLockedDoor = false;
 const GEYSER_HEAR_DISTANCE = 24;
 // Farm World's grumpy goat: how far away you can hear him bleat
 const GOAT_HEAR_DISTANCE = 24;
+// Farm World's chasing chicken: how far away you can hear her cluck and flap
+const CHICKEN_HEAR_DISTANCE = 20;
 // How far away a trapdoor's warning rumble can be heard
 const TRAPDOOR_HEAR_DISTANCE = 16;
 // A backward belt (Robot Factory World, Level 82 on) flings you back to the
@@ -706,6 +708,24 @@ function step(deltaTime) {
             testHooks?.emit('spike', { what: 'goat' });
             sound.ouch();
             showMessage('Ouch! The grumpy goat bumped you. Back to the start.');
+        }
+    }
+    // Chasing chickens (Farm World, Level 158 on): she runs out of her coop
+    // clucking and flapping when you come near in her hallway, and chases
+    // you inside it. If she catches you, back to the start.
+    for (const { chicken, event } of maze.updateChickens?.(deltaTime, escaped || player.carried ? null : player.position, player.radius) ?? []) {
+        const near = Math.max(0, 1 - horizontalDistance(player.position, chicken.position) / CHICKEN_HEAR_DISTANCE);
+        if (event === 'chase') {
+            sound.cluck(near);
+            testHooks?.emit('chicken', { what: 'chase' });
+        }
+        if (event === 'flap') sound.flap(near);
+        if (event === 'home') testHooks?.emit('chicken', { what: 'home' });
+        if (event === 'catch' && !escaped && !player.carried) {
+            backToStart();
+            testHooks?.emit('spike', { what: 'chicken' });
+            sound.ouch();
+            showMessage('Ouch! The chicken caught you. Back to the start.');
         }
     }
     // Trapdoors (Desert Pyramid World, Level 104 on): each one is shut for a
@@ -1282,6 +1302,7 @@ function backToStart() {
     maze.resetPlatform();
     maze.resetButtonDoor?.();
     maze.resetSpinWall?.();
+    maze.resetChickens?.();
     for (const t of maze.trampolines ?? []) {
         t.bouncing = null;
         maze.setTrampolineView(false, t);

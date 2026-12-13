@@ -4304,6 +4304,32 @@ const TUNES = {
         ],
         lead: { wave: 'square', level: 0.1, length: 0.15, brightness: 1250 },
     },
+    // Level 158, the chicken chase: mysterious, just a teeny tiny bit
+    // spooky, and adventurous, acting out the chase: quick pecking and a
+    // flapping scurry. E-flat minor at 138 bpm, a bass that pecks short
+    // root-fifth jabs, a thin, very short triangle lead that pecks the same
+    // note three times (peck peck peck), then scurries up and down in a
+    // quick flapping run; a strange E major bar (the teeny tiny bit spooky
+    // part), then a bold climb and a last scurry home.
+    farmchicken: {
+        tempo: 138,
+        bars: [[39, 'min'], [39, 'min'], [35, 'maj'], [34, 'maj'], [39, 'min'], [40, 'maj'], [34, 'maj'], [39, 'min']],
+        bass: [0, null, 0, 7, null, 0, 7, null],
+        bassLength: 0.08,
+        stabs: [3, 7],
+        stabLevel: 0.025,
+        melody: [
+            75, 75, 75, null, 78, null, 75, null,
+            70, 72, 73, 75, 77, 78, 75, null,
+            71, 71, 71, null, 75, null, 71, null,
+            70, 74, 77, 82, 77, 74, 70, null,
+            75, 75, 75, null, 79, null, 76, null,
+            76, 80, 83, 88, 83, 80, 76, null,
+            77, null, 82, null, 86, null, 89, null,
+            87, 85, 82, 78, 75, null, null, null,
+        ],
+        lead: { wave: 'triangle', level: 0.2, length: 0.07, brightness: 1800 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {
@@ -5775,6 +5801,53 @@ export class Sound {
         wobble.start(t);
         voice.stop(t + length + 0.05);
         wobble.stop(t + length + 0.05);
+    }
+
+    // Farm World's chasing chicken (Level 158 on): a startled "buk-buk-
+    // BAGAWK!" as she runs out of her coop. A sound effect, so the Sound
+    // effects switch turns it off. volume: by how near she is.
+    cluck(volume = 1) {
+        if (!this.settings.sfx || !this.ctx || volume <= 0.01) return;
+        this.onEvent('cluck');
+        const t0 = this.ctx.currentTime + 0.01;
+        for (const [at, from, to, length, loud] of [[0, 900, 700, 0.07, 0.35], [0.12, 900, 700, 0.07, 0.35], [0.26, 1000, 1400, 0.1, 0.4], [0.37, 1400, 800, 0.22, 0.5]]) {
+            const t = t0 + at;
+            const voice = this.ctx.createOscillator();
+            voice.type = 'square';
+            voice.frequency.setValueAtTime(from, t);
+            voice.frequency.exponentialRampToValueAtTime(to, t + length);
+            const mouth = this.ctx.createBiquadFilter();
+            mouth.type = 'bandpass';
+            mouth.frequency.value = 1500;
+            mouth.Q.value = 3;
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(0.0001, t);
+            gain.gain.exponentialRampToValueAtTime(loud * volume, t + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+            voice.connect(mouth).connect(gain).connect(this.sfxBus);
+            voice.start(t);
+            voice.stop(t + length + 0.02);
+        }
+    }
+
+    // The chicken's wings flapping as she runs: a quick, soft flutter of
+    // three feathery puffs. A sound effect (Sound effects switch).
+    flap(volume = 1) {
+        if (!this.settings.sfx || !this.ctx || volume <= 0.01) return;
+        this.onEvent('flap');
+        const t0 = this.ctx.currentTime + 0.01;
+        for (let k = 0; k < 3; k++) {
+            const t = t0 + k * 0.06;
+            const f = this.ctx.createBiquadFilter();
+            f.type = 'bandpass';
+            f.frequency.value = 1100 + k * 150;
+            f.Q.value = 0.8;
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(0.25 * volume, t + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+            this.noiseSource(t, 0.06).connect(f).connect(g).connect(this.sfxBus);
+        }
     }
 
     // A robot arm pushing you off its belt: a hollow metal "clonk"
