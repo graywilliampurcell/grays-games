@@ -4330,6 +4330,33 @@ const TUNES = {
         ],
         lead: { wave: 'triangle', level: 0.2, length: 0.07, brightness: 1800 },
     },
+    // Level 159, everything mixed: mysterious, just a teeny tiny bit spooky,
+    // and adventurous, acting out the mix. G-sharp minor at 108 bpm. It
+    // starts squishy like the mud (slow, sliding notes that sink a little
+    // and pull back out), then spins and sprays like the sprinkler (a quick
+    // circling run that falls in a splash), then tiptoes through the hidden,
+    // sneaky cornfield (short notes with rests between). A strange A major
+    // bar (the teeny tiny bit spooky part), then a bold climb over D-sharp
+    // major and home.
+    farmmix: {
+        tempo: 108,
+        bars: [[44, 'min'], [40, 'maj'], [42, 'maj'], [44, 'min'], [44, 'min'], [45, 'maj'], [39, 'maj'], [44, 'min']],
+        bass: [0, null, 7, null, 0, null, 7, 12],
+        bassLength: 0.14,
+        stabs: [3, 7],
+        stabLevel: 0.028,
+        melody: [
+            68, null, null, 67, 68, null, null, null,
+            64, null, 63, 64, 71, null, null, null,
+            66, 70, 73, 70, 66, 70, 73, 78,
+            80, 78, 75, 71, 68, null, null, null,
+            68, null, 71, null, null, 75, null, null,
+            69, null, 73, null, 76, null, null, 73,
+            75, null, 79, null, 82, null, 87, null,
+            80, null, 75, null, 68, null, null, null,
+        ],
+        lead: { wave: 'triangle', level: 0.18, length: 0.16, brightness: 1400 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {

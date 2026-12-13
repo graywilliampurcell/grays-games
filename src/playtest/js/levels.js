@@ -9740,6 +9740,89 @@ export const LEVELS = [
         '#############################################################',
         ],
     },
+    {
+        name: 'Level 159',
+        // Everything mixed (Farm World). `SEEDS=40 node
+        // tools/find-farm-level.mjs level159 40 1590040`, seed 1590067. 15 x
+        // 15 corridors. Correct path 105 cells (start west in row 2, door
+        // east in row 10); 40 wrong ways, every one 3 cells deep. c: the
+        // cornfield, path cells 59-63 (cells (7,7) (8,7) (8,6) (7,6) (6,6))
+        // walked east, east, turning north, then west, west, plus the two
+        // wrong ways that branch off inside it (off path cells 59 and 63),
+        // all walled by tall cornstalks. N: the sprinkler's hallway, path
+        // cells 72-75 (cells (2,9)-(2,12)) heading south; M: the big
+        // spinning sprinkler against its end wall; the path turns east out of
+        // its last cell; P: where a push from its first cell lands (cell
+        // (2,8)). C: the mud puddle, path cell 97 (cell (12,14)). A
+        // mysterious, teeny tiny bit spooky, adventurous tune that acts out
+        // the mix: squishy mud, a spinning spray and the hidden, sneaky
+        // cornfield.
+        theme: FARM,
+        music: 'farmmix',
+        layout: [
+        '#############################################################',
+        '#   #       #       #   #   #                               #',
+        '#   #       #       #   #   #                               #',
+        '#   #       #       #   #   #                               #',
+        '#   #####   #   #####   #   #############   #####   #####   #',
+        '#       #   #   #       #   #               #       #   #   #',
+        '#       #   #   #       #   #               #       #   #   #',
+        '#       #   #   #       #   #               #       #   #   #',
+        '#####   #   #   #   #####   #############   #   #####   #   #',
+        '#                           #               #   #       #   #',
+        '# S                         #               #   #       #   #',
+        '#                           #               #   #       #   #',
+        '#   #####   #   #####   #################   #####   #####   #',
+        '#       #   #       #       #                   #           #',
+        '#       #   #       #       #                   #           #',
+        '#       #   #       #       #                   #           #',
+        '#####   #   #####   #####   #################   #   #####   #',
+        '#   #   #       #   #                           #   #       #',
+        '#   #   #       #   #                           #   #       #',
+        '#   #   #       #   #                           #   #       #',
+        '#   #################   #########################   #   #####',
+        '#   #           #       #ccccccccccc#               #   #   #',
+        '#   #           #       #ccccccccccc#               #   #   #',
+        '#   #           #       #ccccccccccc#               #   #   #',
+        '#   #########   #########ccc#####################   #####   #',
+        '#                        ccccccccccc#                       #',
+        '#                        ccccccccccc#                       #',
+        '#                        ccccccccccc#                       #',
+        '#####   #########################ccc#   #####   #############',
+        '#       #       #            ccccccc#   #           #       #',
+        '#       #       #            ccccccc#   #           #       #',
+        '#       #       #            ccccccc#   #           #       #',
+        '#   #   #####   #   #   #   #ccc#########   #####   #   #####',
+        '#   #           #   #   #   #ccc#       #       #       #   #',
+        '#   #     P     #   #   #   #ccc#       #       #       #   #',
+        '#   #           #   #   #   #ccc#       #       #       #   #',
+        '#   #####   #####   #   #   #ccc#   #############   #####   #',
+        '#   #   #NNN#   #   #   #   #ccc#                           #',
+        '#   #   #NNN#   #   #   #   #ccc#                           #',
+        '#   #   #NNN#   #   #   #   #ccc#                           #',
+        '#####   #NNN#   #   #   #   #ccc#####   #####################',
+        '#       #NNN#   #   #   #   #ccc#       #       #           #',
+        '#       #NNN#   #   #   #   #ccc#       #       #           D',
+        '#       #NNN#   #   #   #   #ccc#       #       #           #',
+        '#   #####NNN#   #   #############   #   #   #####   #####   #',
+        '#       #NNN#   #       #       #   #   #   #   #   #       #',
+        '#       #NNN#   #       #       #   #   #   #   #   #       #',
+        '#       #NNN#   #       #       #   #   #   #   #   #       #',
+        '#   #   #NNN#   #   #   #####   #   #   #   #   #   #   #####',
+        '#   #   #NNN    #   #       #   #   #       #   #   #   #   #',
+        '#   #   #NNN    #   #       #   #   #       #   #   #   #   #',
+        '#   #   #MMN    #   #       #   #   #       #   #   #   #   #',
+        '#   #   #####   #   #########   #########   #   #   #####   #',
+        '#   #           #                           #   #       #   #',
+        '#   #           #                           #   #       #   #',
+        '#   #           #                           #   #       #   #',
+        '#   #########################################   #####   #   #',
+        '#                                                CCC        #',
+        '#                                                CCC        #',
+        '#                                                CCC        #',
+        '#############################################################',
+        ],
+    },
 ];
 // The worlds, for Pick a level: each run of levels in the same world, with
 // the index of its first and last built level and its look. A level's world

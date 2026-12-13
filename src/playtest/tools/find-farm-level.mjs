@@ -10,6 +10,7 @@
 //   SEEDS=40 node tools/find-farm-level.mjs level156 40 1560000   # the cornfield: one cornfield (a stretch with a turn and a wrong way inside)
 //   SEEDS=40 node tools/find-farm-level.mjs level157 40 1570000   # the tractor ride: one 3-cell mud field crossed on a tractor's wagon
 //   SEEDS=40 node tools/find-farm-level.mjs level158 40 1580000   # the chicken chase: one chicken hallway with a coop nook
+//   SEEDS=40 node tools/find-farm-level.mjs level159 40 1590000   # everything mixed: one mud puddle, one sprinkler, one cornfield
 //
 // Arguments: rule, [dead ends], [first seed]; SEEDS=n sets how many seeds to
 // try. Run many first seeds in parallel.
@@ -55,6 +56,9 @@ const RULES = {
     // the chicken's coop ('o' blocks): a one-cell nook off its first cell
     // (the end you come in at), not a wrong way for the dead-end rule
     level158: { name: 'Level 158', depth: 3, deadEnds: 40, straight: 0.5, relink: true, prune: true, placeTries: 40, chicken: true },
+    // Everything mixed: exactly one mud puddle (Level 152's), one sprinkler
+    // hallway (Level 155's) and one cornfield (Level 156's), spaced apart
+    level159: { name: 'Level 159', depth: 3, deadEnds: 40, straight: 0.5, relink: true, prune: true, placeTries: 40, caramelPath: 1, snowmen: 1, cornfields: 1 },
 };
 const rule = RULES[process.argv[2]];
 if (!rule) {
