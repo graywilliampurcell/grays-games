@@ -4538,6 +4538,27 @@ const TUNES = {
         ],
         lead: { wave: 'square', level: 0.1, length: 0.16, brightness: 2200 },
     },
+    // Level 167's Teddy Bear Wall: a slow, heavy, creepy waltz in A minor,
+    // like a big music box winding down
+    toybigteddy: {
+        tempo: 84,
+        bars: [[45, 'min'], [41, 'maj'], [45, 'min'], [40, 'maj'], [38, 'min'], [41, 'maj'], [40, 'maj'], [45, 'min']],
+        bass: [0, null, null, 0, null, null, 7, null],
+        bassLength: 0.4,
+        stabs: [3, 6],
+        stabLevel: 0.025,
+        melody: [
+            81, null, null, 80, 81, null, 76, null,
+            72, null, null, null, 69, null, null, null,
+            77, null, null, 76, 77, null, 81, null,
+            80, null, null, null, 76, null, null, null,
+            74, null, 77, null, 81, null, 84, null,
+            83, null, 81, null, 77, null, 76, null,
+            75, null, 76, null, 80, null, 83, null,
+            81, null, null, null, null, null, null, null,
+        ],
+        lead: { wave: 'triangle', level: 0.12, length: 0.5, brightness: 1300 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {

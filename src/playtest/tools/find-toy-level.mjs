@@ -7,6 +7,7 @@
 //   SEEDS=40 node tools/find-toy-level.mjs level163 46 1630000   # the Jack-in-the-Box: one jack's cell and one bear's stretch
 //   SEEDS=40 node tools/find-toy-level.mjs level164 46 1640000   # the Cobweb Block: one 3-cell hole ('O') and one floorboard
 //   SEEDS=40 node tools/find-toy-level.mjs level166 46 1660000   # the Marching Toy Soldiers: one soldiers' stretch ('m') and one bear's stretch
+//   SEEDS=40 node tools/find-toy-level.mjs level167 46 1670000   # the Teddy Bear Wall: one wall cell ('d') and one jack's cell
 //   SEEDS=40 node tools/find-toy-level.mjs level165 46 1650000   # the Midnight Toy Train: one train hallway ('q') and one Cobweb Block hole
 //
 // Arguments: rule, [dead ends], [first seed]; SEEDS=n sets how many seeds to
@@ -51,6 +52,9 @@ const RULES = {
     // The Marching Toy Soldiers: exactly one soldiers' stretch ('m', 3
     // straight path cells) and one Watching Teddy Bear's stretch, spaced apart
     level166: { name: 'Level 166', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, soldiers: 1, teddies: 1 },
+    // The Teddy Bear Wall: exactly one Teddy Bear Wall's cell ('d') and one
+    // Jack-in-the-Box's cell, spaced apart
+    level167: { name: 'Level 167', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, bigTeddies: 1, jacks: 1 },
     level162: { name: 'Level 162', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, teddies: 1, floorboards: 1 },
 };
 const rule = RULES[process.argv[2]];
@@ -935,6 +939,16 @@ function place(path, hung, random) {
         out.jacks.push({ n, side: random() < 0.5 ? 1 : 3 });
         spans.push([n, n]);
     }
+    // Teddy Bear Walls (Level 167 on): a plain cell, like a jack's
+    out.bigTeddies = [];
+    for (let t = 0; t < (rule.bigTeddies ?? 0); t++) {
+        const options = [];
+        for (let n = 3; n < path.length - 3; n++) if (plain(n) && fits([n, n])) options.push(n);
+        if (options.length === 0) return null;
+        const n = options[Math.floor(random() * options.length)];
+        out.bigTeddies.push(n);
+        spans.push([n, n]);
+    }
     // Creaky floorboards (Level 161 on): like thin ice, a plain cell with the
     // path straight from n - 2 to n + 2; the board lies along one side wall
     out.floorboards = [];
@@ -1086,6 +1100,8 @@ for (const { n, side } of placed.jacks) {
     for (const b of gapBlocks([cell])) put(b, 'a');
     put(cell.i !== path[n + 1].i ? [4 * cell.i + 2, 4 * cell.j + side] : [4 * cell.i + side, 4 * cell.j + 2], 'i');
 }
+// A Teddy Bear Wall: its cell ('d')
+for (const n of placed.bigTeddies) for (const b of gapBlocks([path[n]])) put(b, 'd');
 // A creaky floorboard: the three blocks along one side wall of its cell
 for (const { n, side } of placed.floorboards) {
     const cell = path[n];
@@ -1166,6 +1182,7 @@ platformOrder.forEach((g, n) => {
 if (placed.door !== undefined) console.log(`space door: between path cells ${placed.door + 1} and ${placed.door + 2} (${key(path[placed.door])} -> ${key(path[placed.door + 1])}), heading ${dir(placed.door + 1)}`);
 placed.soldiers.forEach((h) => console.log(`toy soldiers: path cells ${h + 1}-${h + SOLDIER_CELLS} heading ${dir(h + 1)}`));
 placed.teddies.forEach((h) => console.log(`teddy bear: stretch path cells ${h + 1}-${h + TEDDY_CELLS} heading ${dir(h + 1)}, the bear at the start end`));
+placed.bigTeddies.forEach((n) => console.log(`teddy bear wall: path cell ${n + 1} (${key(path[n])}), heading ${dir(n)}`));
 placed.jacks.forEach(({ n, side }) => console.log(`jack-in-the-box: path cell ${n + 1} (${key(path[n])}), heading ${dir(n)}, box against the ${side === 1 ? 'west/north' : 'east/south'} wall`));
 placed.floorboards.forEach(({ n, side }) => console.log(`creaky floorboard: path cell ${n + 1} (${key(path[n])}), heading ${dir(n)}, along the ${side === 1 ? 'west/north' : 'east/south'} wall`));
 placed.slippery.forEach((k) => console.log(`slippery spot: path cell ${k + 1} (${key(path[k])}), heading ${dir(k)}`));

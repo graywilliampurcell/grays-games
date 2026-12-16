@@ -2593,6 +2593,17 @@ const SOLDIER_SPEED = 2.5;
 const SOLDIER_DEPTH = 0.5;
 const SOLDIER_GAP = 1.6;
 const SOLDIER_STEP = 0.4; // seconds per step ("left", "right")
+// Toy Workshop World's Teddy Bear Wall (Level 167 on): a huge teddy bear
+// filling one whole path cell ('d' blocks). It rises BIG_TEDDY_MOVE seconds,
+// waits up BIG_TEDDY_WAIT, comes down BIG_TEDDY_MOVE, waits down
+// BIG_TEDDY_WAIT, forever (the game step, so it freezes while paused; resets
+// to the start don't touch it). Touching it while its bottom is lower than
+// BIG_TEDDY_CLEAR (walking into it while it's down, or being under it as it
+// comes down) is "dun dun DUNNN!" and back to the start, no Ouch.
+const BIG_TEDDY_MOVE = 0.7;
+const BIG_TEDDY_WAIT = 2;
+const BIG_TEDDY_RISE = 2.4;
+const BIG_TEDDY_CLEAR = 1.9;
 const TRAIN_CYCLE = 5;
 const TRAIN_SPEED = 7;
 const TRAIN_WARN = 1.5;
@@ -3210,6 +3221,7 @@ export class Maze {
         // block against the first cell's end wall; Level 162 on)
         const teddyBlocks = [];
         const soldierBlocks = [];
+        const bigTeddyBlocks = [];
         // A Jack-in-the-Box's cell ('a' blocks) and its box ('i'; Level 163 on)
         const jackBlocks = [];
         const jackBoxes = [];
@@ -3243,6 +3255,7 @@ export class Maze {
                 if (ch === 'T') thinIceBlocks.push({ x, z });
                 if (ch === 'w') floorboardBlocks.push({ x, z });
                 if (ch === 'm') soldierBlocks.push({ x, z });
+                if (ch === 'd') bigTeddyBlocks.push({ x, z });
                 if (ch === 'h' || ch === 't') teddyBlocks.push({ x, z });
                 if (ch === 't') teddyPositions.push(center);
                 if (ch === 'a' || ch === 'i') jackBlocks.push({ x, z });
@@ -3368,6 +3381,15 @@ export class Maze {
         // Each creaky floorboard breaks the moment you step on it (Level 161 on)
         this.floorboards = groupBlocks(floorboardBlocks).map((blocks) => this.setUpFloorboard(blocks));
         // Each Watching Teddy Bear watches its own stretch (Level 162 on)
+        // Each Teddy Bear Wall (Level 167 on)
+        this.bigTeddies = groupBlocks(bigTeddyBlocks).map((blocks) => {
+            const xs = blocks.map((b) => b.x);
+            const zs = blocks.map((b) => b.z);
+            const b = { minX: Math.min(...xs), maxX: Math.max(...xs) + 1, minZ: Math.min(...zs), maxZ: Math.max(...zs) + 1, time: 0 };
+            b.center = new THREE.Vector3((b.minX + b.maxX) / 2, 0, (b.minZ + b.maxZ) / 2);
+            b.cycle = 2 * (BIG_TEDDY_MOVE + BIG_TEDDY_WAIT);
+            return this.bigTeddyPose(b);
+        });
         // Each line of Marching Toy Soldiers (Level 166 on)
         this.soldiers = groupBlocks(soldierBlocks).map((blocks) => this.setUpSoldiers(blocks));
         this.teddies = groupBlocks(teddyBlocks).map((blocks) => this.setUpTeddy(blocks, teddyPositions));
@@ -3829,6 +3851,7 @@ export class Maze {
         for (const g of this.goats) this.createGoat(g);
         for (const t of this.trains) this.createTrain(t);
         for (const l of this.soldiers) this.createSoldiers(l);
+        for (const b of this.bigTeddies) this.createBigTeddy(b);
         for (const c of this.chickens) this.createChicken(c);
         this.scene.add(this.root);
     }
@@ -11651,6 +11674,127 @@ export class Maze {
             cloud.position.x += dt * 1.2;
             if (cloud.position.x > this.farmCenter.x + 260) cloud.position.x = this.farmCenter.x - 260;
         }
+    }
+
+    // Where a Teddy Bear Wall is in its cycle: phase down / rising / up /
+    // falling (starting down) and lift (its bottom's height, 0..BIG_TEDDY_RISE)
+    bigTeddyPose(b) {
+        const k = ((b.time % b.cycle) + b.cycle) % b.cycle;
+        const ease = (x) => x * x * (3 - 2 * x);
+        if (k < BIG_TEDDY_WAIT) Object.assign(b, { phase: 'down', lift: 0 });
+        else if (k < BIG_TEDDY_WAIT + BIG_TEDDY_MOVE) Object.assign(b, { phase: 'rising', lift: BIG_TEDDY_RISE * ease((k - BIG_TEDDY_WAIT) / BIG_TEDDY_MOVE) });
+        else if (k < 2 * BIG_TEDDY_WAIT + BIG_TEDDY_MOVE) Object.assign(b, { phase: 'up', lift: BIG_TEDDY_RISE });
+        else Object.assign(b, { phase: 'falling', lift: BIG_TEDDY_RISE * (1 - ease((k - 2 * BIG_TEDDY_WAIT - BIG_TEDDY_MOVE) / BIG_TEDDY_MOVE)) });
+        return b;
+    }
+
+    // Is any part of a circle `radius` round `point` in the bear's cell while
+    // it's too low to walk under?
+    bigTeddyTouches(b, point, radius) {
+        if (b.lift >= BIG_TEDDY_CLEAR) return false;
+        const dx = Math.max(b.minX - point.x, 0, point.x - b.maxX);
+        const dz = Math.max(b.minZ - point.z, 0, point.z - b.maxZ);
+        return Math.hypot(dx, dz) < radius;
+    }
+
+    // Move every Teddy Bear Wall on: [{ bear, event: 'caught' }]
+    updateBigTeddies(dt, point, radius) {
+        const events = [];
+        for (const b of this.bigTeddies) {
+            b.time += dt;
+            this.bigTeddyPose(b);
+            if (point && this.bigTeddyTouches(b, point, radius)) events.push({ bear: b, event: 'caught' });
+            // It always turns its face (and that smile) toward you
+            if (point) b.watch = Math.atan2(b.center.x - point.x, b.center.z - point.z);
+            this.showBigTeddy(b);
+        }
+        return events;
+    }
+
+    // A huge, old, brown teddy bear filling the corridor: a fat body, stubby
+    // arms and legs, a big round head with round ears, a pale muzzle, shiny
+    // black eyes, a black nose and a thin, a-bit-creepy stitched smile
+    createBigTeddy(b) {
+        const fur = new THREE.MeshStandardMaterial({ color: 0x7a5232, roughness: 1 });
+        const pale = new THREE.MeshStandardMaterial({ color: 0x8e6c4a, roughness: 1 });
+        const black = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.2, metalness: 0.3 });
+        const stitch = new THREE.MeshBasicMaterial({ color: 0x1a0c06 });
+        const bear = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), fur);
+        body.scale.set(1.45, 1.05, 1.2);
+        body.position.y = 1.05;
+        bear.add(body);
+        const belly = new THREE.Mesh(new THREE.SphereGeometry(0.8, 16, 12), pale);
+        belly.scale.set(1, 0.95, 0.5);
+        belly.position.set(0, 0.95, -0.95);
+        bear.add(belly);
+        for (const side of [-1, 1]) {
+            const arm = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), fur);
+            arm.scale.set(0.7, 1.3, 0.7);
+            arm.position.set(side * 1.35, 1.3, -0.3);
+            arm.rotation.z = side * 0.5;
+            bear.add(arm);
+            const leg = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 10), fur);
+            leg.scale.set(0.9, 0.7, 1.2);
+            leg.position.set(side * 0.75, 0.3, -0.6);
+            bear.add(leg);
+            const pad = new THREE.Mesh(new THREE.CircleGeometry(0.28, 12), pale);
+            pad.position.set(side * 0.75, 0.3, -1.13);
+            pad.rotation.y = Math.PI;
+            bear.add(pad);
+        }
+        const head = new THREE.Group();
+        const skull = new THREE.Mesh(new THREE.SphereGeometry(0.95, 20, 16), fur);
+        head.add(skull);
+        for (const side of [-1, 1]) {
+            const ear = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), fur);
+            ear.scale.set(1, 1, 0.5);
+            ear.position.set(side * 0.72, 0.72, 0);
+            head.add(ear);
+            const inner = new THREE.Mesh(new THREE.CircleGeometry(0.2, 12), pale);
+            inner.position.set(side * 0.72, 0.72, -0.18);
+            inner.rotation.y = Math.PI;
+            head.add(inner);
+            const eye = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), black);
+            eye.position.set(side * 0.33, 0.22, -0.8);
+            head.add(eye);
+        }
+        const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), pale);
+        muzzle.scale.set(1.1, 0.8, 0.7);
+        muzzle.position.set(0, -0.22, -0.75);
+        head.add(muzzle);
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), black);
+        nose.scale.set(1.3, 0.8, 0.8);
+        nose.position.set(0, -0.08, -1.04);
+        head.add(nose);
+        // The smile: a thin stitched curve, too wide, turned up at the ends,
+        // with little cross stitches along it
+        const smile = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.02, 6, 24, Math.PI * 0.7), stitch);
+        smile.rotation.set(0, Math.PI, Math.PI + Math.PI * 0.15);
+        smile.position.set(0, 0.02, -0.98);
+        head.add(smile);
+        for (let k = 0; k < 7; k++) {
+            const a = Math.PI * (1.15 + (0.7 * (k + 0.5)) / 7);
+            const tick = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.09, 0.02), stitch);
+            tick.position.set(-Math.cos(a) * 0.4, 0.02 + Math.sin(a) * 0.4, -0.99);
+            tick.rotation.z = a + Math.PI / 2;
+            head.add(tick);
+        }
+        head.position.y = 2.55;
+        bear.add(head);
+        bear.position.copy(b.center);
+        this.root.add(bear);
+        b.object = bear;
+        b.bear = bear;
+        this.showBigTeddy(b);
+    }
+
+    showBigTeddy(b) {
+        if (!b.object) return;
+        b.object.position.y = b.lift;
+        // a slow, heavy sway while it hangs up there
+        b.object.rotation.z = b.phase === 'up' ? Math.sin(b.time * 2) * 0.03 : 0;
+        if (b.watch !== undefined) b.object.rotation.y = b.watch;
     }
 
     // A line of soldiers' hallway: lo..hi along it (the line's middle

@@ -972,6 +972,16 @@ function step(deltaTime) {
     // before the POP; in its cell or right next to it at the pop: Ouch
     if (maze.jacks?.length) updateJacks(deltaTime);
     if (maze.trains?.length) updateTrains(deltaTime);
+    // Teddy Bear Walls (Toy Workshop World, Level 167 on): no Ouch, the
+    // teddy bears' "dun dun DUNNN!"
+    for (const { event } of maze.bigTeddies?.length ? maze.updateBigTeddies(deltaTime, escaped ? null : player.position, player.radius) : []) {
+        if (event === 'caught' && !escaped) {
+            backToStart();
+            testHooks?.emit('bigTeddy');
+            sound.dunDunDunn();
+            showMessage('Dun dun DUNNN! The big teddy bear got you. Back to the start.');
+        }
+    }
     // Marching Toy Soldiers (Toy Workshop World, Level 166 on)
     for (const { line, event } of maze.soldiers?.length ? maze.updateSoldiers(deltaTime, escaped ? null : player.position, player.radius) : []) {
         if (event === 'step') {
