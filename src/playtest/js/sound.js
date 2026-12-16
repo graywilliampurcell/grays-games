@@ -4559,6 +4559,28 @@ const TUNES = {
         ],
         lead: { wave: 'triangle', level: 0.12, length: 0.5, brightness: 1300 },
     },
+    // Level 168's two floorboards: a tiptoeing, creaky tune in G minor,
+    // short plucked notes with long, nervous pauses
+    toyboards: {
+        tempo: 100,
+        bars: [[43, 'min'], [43, 'min'], [39, 'maj'], [38, 'maj'], [43, 'min'], [36, 'min'], [38, 'maj'], [43, 'min']],
+        bass: [0, null, null, null, 0, null, null, null],
+        bassLength: 0.3,
+        stabs: [2],
+        stabLevel: 0.02,
+        ticks: true,
+        melody: [
+            79, null, 78, null, 79, null, null, null,
+            74, null, null, null, 70, null, null, null,
+            75, null, 74, null, 75, null, 79, null,
+            78, null, null, null, 74, null, null, null,
+            79, null, 82, null, 81, null, 79, null,
+            75, null, null, null, 72, null, 75, null,
+            74, null, 72, null, 70, null, 69, null,
+            67, null, null, null, null, null, null, null,
+        ],
+        lead: { wave: 'triangle', level: 0.12, length: 0.12, brightness: 1800 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {

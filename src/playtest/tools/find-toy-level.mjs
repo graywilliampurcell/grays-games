@@ -8,6 +8,7 @@
 //   SEEDS=40 node tools/find-toy-level.mjs level164 46 1640000   # the Cobweb Block: one 3-cell hole ('O') and one floorboard
 //   SEEDS=40 node tools/find-toy-level.mjs level166 46 1660000   # the Marching Toy Soldiers: one soldiers' stretch ('m') and one bear's stretch
 //   SEEDS=40 node tools/find-toy-level.mjs level167 46 1670000   # the Teddy Bear Wall: one wall cell ('d') and one jack's cell
+//   SEEDS=40 node tools/find-toy-level.mjs level168 46 1680000   # two floorboards, a Cobweb Block hole and a soldiers' stretch
 //   SEEDS=40 node tools/find-toy-level.mjs level165 46 1650000   # the Midnight Toy Train: one train hallway ('q') and one Cobweb Block hole
 //
 // Arguments: rule, [dead ends], [first seed]; SEEDS=n sets how many seeds to
@@ -55,6 +56,9 @@ const RULES = {
     // The Teddy Bear Wall: exactly one Teddy Bear Wall's cell ('d') and one
     // Jack-in-the-Box's cell, spaced apart
     level167: { name: 'Level 167', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, bigTeddies: 1, jacks: 1 },
+    // Two floorboards: exactly two creaky floorboards, one Cobweb Block hole
+    // and one line of Marching Toy Soldiers, all spaced apart
+    level168: { name: 'Level 168', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 60, floorboards: 2, platforms: 1, platformCells: 3, soldiers: 1 },
     level162: { name: 'Level 162', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, teddies: 1, floorboards: 1 },
 };
 const rule = RULES[process.argv[2]];
