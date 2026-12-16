@@ -65,6 +65,40 @@ let clockTime = 0;
 let clockTock = false;
 let mudStep = 0;
 const MUD_STEP_TIME = 0.5;
+// The jack-in-the-box's music box: one note every JACK_NOTE_TIME seconds
+// through its tune (8 notes, 4 s), the last two of each turn quieter (the
+// warning); nothing while the jack is out
+const JACK_NOTE_TIME = 0.5;
+// A slow, spooky little music-box tune (MIDI notes): A minor, drifting down
+const JACK_TUNE_NOTES = [81, 76, 72, 75, 74, 71, 68, 69, 76, 72];
+function updateJacks(deltaTime) {
+    const point = escaped ? null : player.position;
+    for (const { jack, caught } of maze.updateJacks(deltaTime, point)) {
+        testHooks?.emit('jackPop');
+        sound.jackPop(Math.max(0.35, maze.jackHearing(jack, player.position)));
+        if (caught && !escaped) {
+            backToStart();
+            testHooks?.emit('spike', { what: 'jack' });
+            testHooks?.emit('jack');
+            sound.ouch();
+            showMessage('Ouch! The jack-in-the-box got you. Back to the start.');
+        }
+    }
+    for (const jack of maze.jacks) {
+        const { phase, t } = maze.jackPhase(jack);
+        if (phase === 'out') {
+            jack.note = -1;
+            continue;
+        }
+        // Which note of the tune we're on (the warning's notes come after the tune's)
+        const note = Math.floor(t / JACK_NOTE_TIME);
+        if (note === jack.note) continue;
+        jack.note = note;
+        const quiet = phase === 'warn' ? 0.4 : 1;
+        sound.musicBoxNote(JACK_TUNE_NOTES[note % JACK_TUNE_NOTES.length], maze.jackHearing(jack, player.position) * quiet);
+    }
+}
+
 // The Watching Teddy Bear's countdown: the number while a bear sees you
 // (10, 9, ... 1), hidden otherwise
 function showCountdown() {
@@ -902,6 +936,10 @@ function step(deltaTime) {
         }
         showCountdown();
     }
+    // Jack-in-the-Boxes (Toy Workshop World, Level 163 on): a slow, spooky
+    // music-box tune, louder the closer you are and a little quieter just
+    // before the POP; in its cell or right next to it at the pop: Ouch
+    if (maze.jacks?.length) updateJacks(deltaTime);
     // The attic's clock, ticking quietly somewhere (Toy Workshop World)
     if (maze.theme.toy && !escaped) {
         clockTime += deltaTime;

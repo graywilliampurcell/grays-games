@@ -4445,6 +4445,30 @@ const TUNES = {
         ],
         lead: { wave: 'triangle', level: 0.2, length: 0.36, brightness: 1600 },
     },
+    // Level 163 (the Jack-in-the-Box): mysterious and spooky, a creeping
+    // waltz-like wind-up feel. E minor at 96 bpm, a square lead with short
+    // plucky notes that wind up and up (E F# G A B C) like a crank being
+    // turned, stop dead on a held note, then jump down a strange tritone and
+    // creep home through a C major bar.
+    toyjack: {
+        tempo: 96,
+        bars: [[40, 'min'], [40, 'min'], [36, 'maj'], [35, 'maj'], [40, 'min'], [45, 'min'], [36, 'maj'], [40, 'min']],
+        bass: [0, null, null, 7, null, null, 7, null],
+        bassLength: 0.3,
+        stabs: [3, 6],
+        stabLevel: 0.03,
+        melody: [
+            64, 66, 67, 69, 71, 72, null, null,
+            71, null, null, null, 65, null, null, null,
+            67, null, 64, null, 67, null, 72, null,
+            71, null, 70, null, 71, null, null, null,
+            76, 78, 79, 81, 83, 84, null, null,
+            81, null, 79, null, 76, null, 70, null,
+            72, null, 71, null, 69, null, 67, null,
+            64, null, null, null, null, null, null, null,
+        ],
+        lead: { wave: 'square', level: 0.1, length: 0.18, brightness: 1400 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {
@@ -6146,6 +6170,62 @@ export class Sound {
                 o.stop(t + at + length + 0.02);
             }
         }
+    }
+
+    // One note of a jack-in-the-box's music box (Level 163 on): a tiny,
+    // bright, ringing metal tine, a little out of tune, `volume` 0..1
+    musicBoxNote(note, volume = 1) {
+        if (!this.settings.sfx || !this.ctx || volume <= 0.01) return;
+        this.onEvent('musicBox');
+        const t = this.ctx.currentTime + 0.01;
+        for (const [mult, level, length] of [[1, 0.22, 1.1], [4.02, 0.05, 0.4]]) {
+            const o = this.ctx.createOscillator();
+            o.type = 'sine';
+            o.frequency.value = hz(note) * mult;
+            o.detune.value = -14;
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(level * volume, t + 0.004);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+            o.connect(g).connect(this.sfxBus);
+            o.start(t);
+            o.stop(t + length + 0.02);
+        }
+    }
+
+    // The jack springing out: a loud POP and a wobbly "boing" of the spring
+    jackPop(volume = 1) {
+        if (!this.settings.sfx || !this.ctx) return;
+        this.onEvent('jackPop');
+        const t = this.ctx.currentTime + 0.01;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 900;
+        bp.Q.value = 0.8;
+        const pg = this.ctx.createGain();
+        pg.gain.setValueAtTime(0.0001, t);
+        pg.gain.exponentialRampToValueAtTime(0.7 * volume, t + 0.004);
+        pg.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+        this.noiseSource(t, 0.12).connect(bp).connect(pg).connect(this.sfxBus);
+        const o = this.ctx.createOscillator();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(180, t + 0.02);
+        o.frequency.exponentialRampToValueAtTime(520, t + 0.12);
+        o.frequency.exponentialRampToValueAtTime(260, t + 0.6);
+        const wobble = this.ctx.createOscillator();
+        wobble.frequency.value = 14;
+        const depth = this.ctx.createGain();
+        depth.gain.value = 60;
+        wobble.connect(depth).connect(o.frequency);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.35 * volume, t + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+        o.connect(g).connect(this.sfxBus);
+        o.start(t + 0.02);
+        o.stop(t + 0.7);
+        wobble.start(t + 0.02);
+        wobble.stop(t + 0.7);
     }
 
     // The attic's clock ticking quietly somewhere (Toy Workshop World):

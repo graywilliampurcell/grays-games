@@ -4,6 +4,7 @@
 //
 //   SEEDS=40 node tools/find-toy-level.mjs level161 44 1610000   # the first creaky floorboard: one floorboard on the path
 //   SEEDS=40 node tools/find-toy-level.mjs level162 46 1620000   # the Watching Teddy Bear: one bear's stretch and one floorboard
+//   SEEDS=40 node tools/find-toy-level.mjs level163 46 1630000   # the Jack-in-the-Box: one jack's cell and one bear's stretch
 //
 // Arguments: rule, [dead ends], [first seed]; SEEDS=n sets how many seeds to
 // try. Run many first seeds in parallel.
@@ -14,7 +15,9 @@
 // Watching Teddy Bear's stretch (TEDDY_CELLS straight path cells with no
 // wrong way off them, the path turning into its first cell and out of its
 // last) and 't' the bear (the middle block against the first cell's end
-// wall, where it sits on its shelf looking down the stretch).
+// wall, where it sits on its shelf looking down the stretch), 'a' a
+// Jack-in-the-Box's cell (a straight path cell with no wrong way off it)
+// and 'i' its box (the middle block along one side wall of that cell).
 //
 // Rules for every level: 16 x 16, one solution path from the west edge to
 // the east edge, start and door on opposite edges, a layout clearly
@@ -30,6 +33,9 @@ const RULES = {
     level161: { name: 'Level 161', depth: 3, deadEnds: 44, straight: 0.5, relink: true, prune: true, placeTries: 40, floorboards: 1 },
     // The Watching Teddy Bear: exactly one bear's stretch ('h', 't') and one
     // creaky floorboard ('w'), spaced apart
+    // The Jack-in-the-Box: exactly one jack's cell ('a', 'i') and one
+    // Watching Teddy Bear's stretch ('h', 't'), spaced apart
+    level163: { name: 'Level 163', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, teddies: 1, jacks: 1 },
     level162: { name: 'Level 162', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, teddies: 1, floorboards: 1 },
 };
 const rule = RULES[process.argv[2]];
@@ -876,6 +882,18 @@ function place(path, hung, random) {
         out.teddies.push(h);
         spans.push([h, h + end]);
     }
+    // Jack-in-the-Boxes (Level 163 on): like a floorboard, a plain cell
+    // with the path straight from n - 1 to n + 1; the box sits against one
+    // side wall
+    out.jacks = [];
+    for (let t = 0; t < (rule.jacks ?? 0); t++) {
+        const options = [];
+        for (let n = 3; n < path.length - 3; n++) if (plain(n) && fits([n, n])) options.push(n);
+        if (options.length === 0) return null;
+        const n = options[Math.floor(random() * options.length)];
+        out.jacks.push({ n, side: random() < 0.5 ? 1 : 3 });
+        spans.push([n, n]);
+    }
     // Creaky floorboards (Level 161 on): like thin ice, a plain cell with the
     // path straight from n - 2 to n + 2; the board lies along one side wall
     out.floorboards = [];
@@ -1019,6 +1037,12 @@ for (const h of placed.teddies) {
     const [dx, dz] = step(path[h], path[h + 1]).split(',').map(Number);
     put([dx ? 4 * first.i + (dx > 0 ? 1 : 3) : 4 * first.i + 2, dz ? 4 * first.j + (dz > 0 ? 1 : 3) : 4 * first.j + 2], 't');
 }
+// A Jack-in-the-Box: its cell ('a') and its box ('i', the middle block along one side wall)
+for (const { n, side } of placed.jacks) {
+    const cell = path[n];
+    for (const b of gapBlocks([cell])) put(b, 'a');
+    put(cell.i !== path[n + 1].i ? [4 * cell.i + 2, 4 * cell.j + side] : [4 * cell.i + side, 4 * cell.j + 2], 'i');
+}
 // A creaky floorboard: the three blocks along one side wall of its cell
 for (const { n, side } of placed.floorboards) {
     const cell = path[n];
@@ -1098,6 +1122,7 @@ platformOrder.forEach((g, n) => {
 });
 if (placed.door !== undefined) console.log(`space door: between path cells ${placed.door + 1} and ${placed.door + 2} (${key(path[placed.door])} -> ${key(path[placed.door + 1])}), heading ${dir(placed.door + 1)}`);
 placed.teddies.forEach((h) => console.log(`teddy bear: stretch path cells ${h + 1}-${h + TEDDY_CELLS} heading ${dir(h + 1)}, the bear at the start end`));
+placed.jacks.forEach(({ n, side }) => console.log(`jack-in-the-box: path cell ${n + 1} (${key(path[n])}), heading ${dir(n)}, box against the ${side === 1 ? 'west/north' : 'east/south'} wall`));
 placed.floorboards.forEach(({ n, side }) => console.log(`creaky floorboard: path cell ${n + 1} (${key(path[n])}), heading ${dir(n)}, along the ${side === 1 ? 'west/north' : 'east/south'} wall`));
 placed.slippery.forEach((k) => console.log(`slippery spot: path cell ${k + 1} (${key(path[k])}), heading ${dir(k)}`));
 placed.rivers.forEach((g) => console.log(`gap: path cells ${g + 1}-${g + GAP_CELLS}, crossed heading ${dir(g)}`));

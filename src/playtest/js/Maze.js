@@ -2563,6 +2563,16 @@ const FLOORBOARD_REACH = 0.5;
 // The Watching Teddy Bear (Level 162 on): seconds you can be in its sight
 // before "dun dun DUNNN!" sends you back to the start
 const TEDDY_COUNT = 10;
+// The Jack-in-the-Box (Level 163 on), on a fixed cycle: its music-box tune
+// plays (JACK_TUNE), then plays quieter while the box shakes (JACK_WARN),
+// then POP: the jack springs out, filling and blocking its whole cell, and
+// sinks slowly back into its box (JACK_SINK). Being in its cell, or within
+// JACK_NEAR of it, at the pop is an Ouch.
+const JACK_TUNE = 4;
+const JACK_WARN = 1;
+const JACK_SINK = 2;
+const JACK_CYCLE = JACK_TUNE + JACK_WARN + JACK_SINK;
+const JACK_NEAR = 1.5;
 
 // The attic floor: Pirate Ship World's planks, with dust over them (pale
 // gray specks and soft dusty patches)
@@ -3105,6 +3115,9 @@ export class Maze {
         // A Watching Teddy Bear's stretch ('h' blocks) and the bear ('t', the
         // block against the first cell's end wall; Level 162 on)
         const teddyBlocks = [];
+        // A Jack-in-the-Box's cell ('a' blocks) and its box ('i'; Level 163 on)
+        const jackBlocks = [];
+        const jackBoxes = [];
         const teddyPositions = [];
         for (let x = 0; x < this.width; x++) {
             this.grid[x] = [];
@@ -3136,6 +3149,8 @@ export class Maze {
                 if (ch === 'w') floorboardBlocks.push({ x, z });
                 if (ch === 'h' || ch === 't') teddyBlocks.push({ x, z });
                 if (ch === 't') teddyPositions.push(center);
+                if (ch === 'a' || ch === 'i') jackBlocks.push({ x, z });
+                if (ch === 'i') jackBoxes.push({ x, z });
                 if (ch === 'B') beltBlocks.push({ x, z });
                 if (ch === 'L') beltLandings.push(center);
                 if (ch === 'A') armBlocks.push({ x, z });
@@ -3258,6 +3273,8 @@ export class Maze {
         this.floorboards = groupBlocks(floorboardBlocks).map((blocks) => this.setUpFloorboard(blocks));
         // Each Watching Teddy Bear watches its own stretch (Level 162 on)
         this.teddies = groupBlocks(teddyBlocks).map((blocks) => this.setUpTeddy(blocks, teddyPositions));
+        // Each Jack-in-the-Box on its own fixed cycle (Level 163 on)
+        this.jacks = groupBlocks(jackBlocks).map((blocks) => this.setUpJack(blocks, jackBoxes));
         this.snowmen = groupBlocks([...hallBlocks, ...snowmanBlocks]).map((blocks, index) => this.setUpSnowman(blocks, snowmanBlocks, hallTargets, index));
         // Each grumpy goat walks its own hallway, from its west or north end first
         this.goats = groupBlocks(goatBlocks).map((blocks) => {
@@ -3351,6 +3368,8 @@ export class Maze {
         this.mazeData = this.grid.map((col) => col.map((v) => new Array(this.height).fill(v)));
         // A snowman is solid, like a wall (bumping into him isn't an Ouch)
         for (const s of this.snowmen) for (const { x, z } of s.solid) this.mazeData[x][z].fill(1);
+        // A Jack-in-the-Box's box is solid (you walk past it)
+        for (const j of this.jacks) this.mazeData[j.box.x][j.box.z].fill(1);
         // Button doors start shut, solid like a wall
         this.buttonDoors = [];
         buttonDoorBlocks.forEach((blocks, index) => {
@@ -3694,6 +3713,7 @@ export class Maze {
         for (const t of this.thinIce) this.createThinIce(t);
         for (const b of this.floorboards) this.createFloorboard(b);
         for (const t of this.teddies) this.createTeddy(t);
+        for (const j of this.jacks) this.createJack(j);
         for (const belt of this.belts) this.createBelt(belt);
         for (const belt of this.armBelts) this.createArmBelt(belt);
         for (const door of this.buttonDoors) this.createButtonDoor(door);
@@ -10635,6 +10655,179 @@ export class Maze {
         bear.rotation.y = Math.atan2(t.look.x, t.look.z);
         this.root.add(bear);
         t.object = bear;
+    }
+
+    // A Jack-in-the-Box: its cell (the 'a' and 'i' blocks) and its box (the
+    // 'i' block, against one side wall). Its cycle starts with the tune.
+    setUpJack(blocks, boxes) {
+        const xs = blocks.map((b) => b.x);
+        const zs = blocks.map((b) => b.z);
+        const j = { minX: Math.min(...xs), maxX: Math.max(...xs) + 1, minZ: Math.min(...zs), maxZ: Math.max(...zs) + 1, time: 0, phase: 'tune', out: false };
+        j.center = new THREE.Vector3((j.minX + j.maxX) / 2, 0, (j.minZ + j.maxZ) / 2);
+        j.box = boxes.find((b) => b.x >= j.minX && b.x < j.maxX && b.z >= j.minZ && b.z < j.maxZ);
+        // Which way the box faces: from its wall into the cell
+        j.facing = new THREE.Vector3(Math.sign(Math.round(j.center.x - (j.box.x + 0.5))), 0, Math.sign(Math.round(j.center.z - (j.box.z + 0.5))));
+        j.blocks = blocks.filter((b) => b.x !== j.box.x || b.z !== j.box.z);
+        return j;
+    }
+
+    // Where a jack is in its cycle: 'tune', 'warn' (quieter, the box
+    // shaking) or 'out' (popped, sinking back), and how far through it
+    jackPhase(j) {
+        const t = ((j.time % JACK_CYCLE) + JACK_CYCLE) % JACK_CYCLE;
+        if (t < JACK_TUNE) return { phase: 'tune', k: t / JACK_TUNE, t };
+        if (t < JACK_TUNE + JACK_WARN) return { phase: 'warn', k: (t - JACK_TUNE) / JACK_WARN, t };
+        return { phase: 'out', k: (t - JACK_TUNE - JACK_WARN) / JACK_SINK, t };
+    }
+
+    // Is the player (their position) in the jack's cell or within JACK_NEAR of it?
+    nearJack(j, point) {
+        return !!point && point.x > j.minX - JACK_NEAR && point.x < j.maxX + JACK_NEAR && point.z > j.minZ - JACK_NEAR && point.z < j.maxZ + JACK_NEAR;
+    }
+
+    // Run every jack's cycle on; say which just popped and whether the
+    // player was caught: [{ jack, event: 'pop', caught }]. While out, its
+    // cell is solid like a wall.
+    updateJacks(dt, point) {
+        const events = [];
+        for (const j of this.jacks) {
+            const before = this.jackPhase(j).phase;
+            j.time += dt;
+            const { phase } = this.jackPhase(j);
+            if (phase === 'out' && before !== 'out') events.push({ jack: j, event: 'pop', caught: this.nearJack(j, point) });
+            j.phase = phase;
+            j.watch = point ? { x: point.x, z: point.z } : null;
+            if (j.out !== (phase === 'out')) {
+                j.out = phase === 'out';
+                for (const { x, z } of j.blocks) this.mazeData[x][z].fill(j.out ? 1 : 0);
+            }
+            this.showJack(j);
+        }
+        return events;
+    }
+
+    // How loud a jack's music box is where the player is (0..1): louder closer
+    jackHearing(j, point) {
+        if (!point) return 0;
+        const dx = Math.max(j.minX - point.x, 0, point.x - j.maxX);
+        const dz = Math.max(j.minZ - point.z, 0, point.z - j.maxZ);
+        return Math.max(0, 1 - Math.hypot(dx, dz) / 18);
+    }
+
+    // The jack-in-the-box: an old, faded red box with gold trim and a crank
+    // against the wall; inside, a pale wooden jester with painted black eyes
+    // and a wide red grin, a ruff and a floppy hat, on a big spring. Popped,
+    // it fills its whole cell.
+    createJack(j) {
+        const group = new THREE.Group();
+        const boxMaterial = new THREE.MeshStandardMaterial({ color: 0x8a2a24, roughness: 0.8 });
+        const trim = new THREE.MeshStandardMaterial({ color: 0xb8902e, roughness: 0.5, metalness: 0.4 });
+        const box = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), boxMaterial);
+        body.position.y = 0.45;
+        body.castShadow = true;
+        box.add(body);
+        for (const y of [0.04, 0.86]) {
+            const band = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.08, 0.94), trim);
+            band.position.y = y;
+            box.add(band);
+        }
+        const crank = new THREE.Group();
+        const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.15, 8), trim);
+        axle.rotation.x = Math.PI / 2;
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.25, 0.04), trim);
+        arm.position.set(0, 0.1, 0.07);
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), trim);
+        knob.position.set(0, 0.22, 0.1);
+        crank.add(axle, arm, knob);
+        crank.position.set(0.47, 0.45, 0);
+        crank.rotation.y = Math.PI / 2;
+        box.add(crank);
+        const lid = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.06, 0.94), boxMaterial);
+        const hinge = new THREE.Group();
+        hinge.position.set(0, 0.9, -0.47);
+        lid.position.set(0, 0.03, 0.47);
+        hinge.add(lid);
+        box.add(hinge);
+        group.add(box);
+        // The jester: head, grin, eyes, nose, ruff and a floppy two-pointed hat
+        const jester = new THREE.Group();
+        const face = new THREE.MeshStandardMaterial({ color: 0xe8dcc8, roughness: 0.6 });
+        const black = new THREE.MeshStandardMaterial({ color: 0x080808, roughness: 0.3 });
+        const red = new THREE.MeshStandardMaterial({ color: 0xa8201c, roughness: 0.6 });
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.5, 20, 16), face);
+        head.castShadow = true;
+        jester.add(head);
+        for (const sx of [-1, 1]) {
+            const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), black);
+            eye.position.set(sx * 0.17, 0.12, 0.45);
+            eye.scale.set(1, 1.4, 0.5);
+            jester.add(eye);
+        }
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), red);
+        nose.position.set(0, 0, 0.5);
+        const grin = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.035, 6, 20, Math.PI), red);
+        grin.rotation.z = Math.PI;
+        grin.position.set(0, -0.08, 0.44);
+        const ruff = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.13, 8, 20), new THREE.MeshStandardMaterial({ color: 0xd8d0b8, roughness: 0.9 }));
+        ruff.rotation.x = Math.PI / 2;
+        ruff.position.y = -0.48;
+        jester.add(nose, grin, ruff);
+        for (const sx of [-1, 1]) {
+            const point = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.7, 10), sx < 0 ? red : new THREE.MeshStandardMaterial({ color: 0x2a3a6a, roughness: 0.7 }));
+            point.position.set(sx * 0.3, 0.55, 0);
+            point.rotation.z = -sx * 0.9;
+            const bell = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), trim);
+            bell.position.set(sx * 0.62, 0.72, 0);
+            jester.add(point, bell);
+        }
+        group.add(jester);
+        // The spring under him
+        const spring = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0x9a9a9a, metalness: 0.7, roughness: 0.4, wireframe: true }));
+        group.add(spring);
+        // Against its wall, facing into the cell
+        const wallX = j.box.x + 0.5 - j.facing.x * 0.05;
+        const wallZ = j.box.z + 0.5 - j.facing.z * 0.05;
+        group.position.set(wallX, 0, wallZ);
+        group.rotation.y = Math.atan2(j.facing.x, j.facing.z);
+        this.root.add(group);
+        Object.assign(j, { object: group, boxObject: box, lid: hinge, crank, jester, spring });
+        this.showJack(j);
+    }
+
+    // Draw a jack where it is in its cycle: the crank turns while the tune
+    // plays, the box shakes in the warning, and once popped the jester
+    // springs out over the middle of the cell, big enough to fill it, then
+    // sinks slowly back into the box
+    showJack(j) {
+        if (!j.object) return;
+        const { phase, k, t } = this.jackPhase(j);
+        j.crank.rotation.z = phase === 'tune' ? -t * 3 : j.crank.rotation.z;
+        const shake = phase === 'warn' ? Math.sin(t * 70) * 0.05 : 0;
+        j.boxObject.rotation.z = shake;
+        j.boxObject.position.x = shake * 0.4;
+        // How far out the jester is: all the way the instant it pops, then down over JACK_SINK
+        const out = phase === 'out' ? (k < 0.06 ? k / 0.06 : 1 - (k - 0.06) / 0.94) : 0;
+        j.lid.rotation.x = -Math.min(1, out * 3) * 1.9;
+        const visible = out > 0.02;
+        j.jester.visible = visible;
+        j.spring.visible = visible;
+        if (!visible) return;
+        // From inside the box up and over to the middle of the cell (1.5 out from the wall)
+        const reach = 1.5 * out;
+        const size = 0.5 + 2.3 * out;
+        const headY = 0.8 + 1.0 * out;
+        j.jester.position.set(0, headY, reach);
+        j.jester.scale.setScalar(size);
+        // His grin turned toward you
+        if (j.watch) {
+            const wx = j.object.position.x + j.facing.x * reach;
+            const wz = j.object.position.z + j.facing.z * reach;
+            j.jester.rotation.y = Math.atan2(j.watch.x - wx, j.watch.z - wz) - j.object.rotation.y;
+        }
+        j.spring.position.set(0, (0.9 + headY) / 2 - 0.2, reach / 2);
+        j.spring.scale.set(1 + out, Math.max(0.05, headY - 0.6), 1 + out);
+        j.spring.rotation.x = Math.atan2(reach, headY);
     }
 
     // A creaky floorboard's patch ('w' blocks: the three blocks along one
