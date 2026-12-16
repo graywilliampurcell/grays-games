@@ -1,25 +1,18 @@
 ---
 name: build-loop
-description: Quiet build-agent loop for Gray's games. Polls the Mazle and Rolly Bally Notion plans, builds only work JP or Gray has approved (with a timestamped Build status line it keeps up to date), commits and pushes it to master and waits for the deploy, logs to Notion, and keeps STATE.md current so any new session can pick up where the last builder left off. Each tick runs in a subagent so the main session's context stays small. Use when the user types /build-loop or /loop /build-loop, or asks to resume the builder.
+description: Build agent for Gray's games (Mazle and Rolly Bally). Builds are normally started automatically by wormhole-aliens (a cron job) whenever a plan page has a `wormhole-aliens: approved` status line; this skill runs one build by hand with the same rules (TICK.md). Use when the user types /build-loop, asks to resume the builder, or asks how Mazle/Rolly Bally builds get started.
 ---
 
-# /build-loop: dispatcher
+# /build-loop: one build by hand
 
-Each tick's real work happens in a subagent, so this session only holds a one-line result per tick. Don't do the tick's work here, and don't read TICK.md or the Notion plans in this session.
+Since 2026-12-16 there is no polling session. wormhole-aliens (josephdpurcell/wormhole-aliens, cron every 2 minutes on JP's desktop) reads the Mazle and Rolly Bally plan pages for free and starts a headless build agent whenever a status line starts `wormhole-aliens: approved`. The build agent follows `.claude/skills/build-loop/TICK.md`. So the usual answer to "is the builder running?" is: it runs on its own whenever something is approved; check the status lines on the plan page and wormhole-aliens' `cron.log`.
 
-## Every tick
-There is no local dev server. Builds are checked by committing, pushing to master and waiting for the deploy pipeline (TICK.md, **Shipping**), and JP tests on the live site.
+When JP asks for a build by hand (for example while wormhole-aliens is paused):
 
-1. **Run the tick in a subagent.** Use the Agent tool with `subagent_type: "general-purpose"` and description "build-loop tick", with this prompt:
+1. Run it in a subagent so this session's context stays small. Use the Agent tool with `subagent_type: "general-purpose"` and description "build-loop run", with this prompt:
 
-   > You are the build agent for one tick of /build-loop in this repo. Read `.claude/skills/build-loop/TICK.md` and follow it exactly. Your final message must start with `NO_CHANGE`, `CHANGED:` or `QUESTION:` and stay short.
+   > You are the grays-games build agent. Run `git fetch origin`, read `git show origin/master:.claude/skills/build-loop/TICK.md` and follow it exactly for the plan page <Mazle or Rolly Bally URL>. End with a few plain lines: what was built, version and build, live link, anything waiting or failed.
 
-   Then end the turn and wait for the subagent's notification. Don't start a second tick while one is still running.
-2. **When the subagent finishes,** relay its result:
-   - `NO_CHANGE`: reply only "No change." and ScheduleWakeup about 60s with `noop: true` and prompt `/build-loop`.
-   - `CHANGED: …`: pass its report on to JP in a few plain lines, then ScheduleWakeup about 60s with `noop: false`.
-   - `QUESTION: …`: ask JP the question and don't schedule another tick until JP answers.
-   - Anything else, or the subagent failed: say so in one line, then ScheduleWakeup about 60s with `noop: false`.
+2. When it finishes, pass its report on to JP in a few plain lines. Don't loop or schedule wakeups: wormhole-aliens handles the next approved unit.
 
-## Stopping
-When JP asks to stop the loop, call ScheduleWakeup with `stop: true`. If a tick subagent is still running, let it finish (or stop it with TaskStop if JP wants it stopped right away) and say which.
+Don't run a hand build while wormhole-aliens might start one for the same page: a line that says `in progress` is already being built. To pause wormhole-aliens: `touch ~/.config/wormhole-aliens/paused` (remove the file to resume).

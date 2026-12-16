@@ -1,48 +1,60 @@
-# Build-loop tick: the build agent
+# Build agent run (wormhole-aliens)
 
-These are the instructions for one tick of `/build-loop`. A subagent runs each tick (see SKILL.md), so the main session's context stays small. You are the **build agent**. A separate spec agent writes the plans with Gray and JP; JP carries handoffs.
+These are the instructions for one build run. wormhole-aliens (a cron job on JP's desktop, repo josephdpurcell/wormhole-aliens) starts you headless with `claude -p "Builder: build the next approved unit at <plan url>"` from the main checkout whenever a line on a plan page starts `wormhole-aliens: approved`. You are the **build agent**. A separate spec agent (the planner) writes the plans with Gray and JP. Nobody is watching this run: you can't ask anyone anything in chat, so everything you need to say goes on the plan page (see **Status lines** and **Build log**).
 
-## Start of every tick
-1. Read `.claude/skills/build-loop/STATE.md` (next to this file). It is the source of truth for where the last builder stopped. If it has an **In progress** item, finish that first. STATE.md is gitignored, so machine-specific details live there and never in this file. If STATE.md is missing, stop and return `QUESTION: STATE.md is missing; should I start a fresh one?`
-2. Run notion-search for "Plan — Pathways mode mazle-playtest-plan" (max_highlight_length 0). Compare each plan page's `timestamp` with STATE.md. Fetch a page in full only when its timestamp changed.
-3. There is no local dev server. Don't start one on 9073 or 9074. For your own browser checks, serve a build from the master worktree on another port (such as 9173) or use playbot, and stop it before you finish.
-4. If nothing changed: don't touch STATE.md, and return exactly `NO_CHANGE` as your final message.
+You can also be run by hand with `/build-loop` (SKILL.md); the rules are the same.
 
-## Approval and Build status (both games)
-Nothing gets built without approval from JP or Gray. Every buildable unit (a Mazle section's current iteration, a Rolly Bally Build plan step) carries one **Build status** line with three timestamps:
+## Start of every run
+1. Read `.claude/skills/build-loop/STATE.md` in the main checkout (gitignored, machine-specific notes). If it has an **In progress** item for a unit whose line still says `in progress`, finish that first. If STATE.md is missing, start a fresh one from what the plan page and `git log origin/master` show.
+2. Fetch the plan page named in your prompt with the Notion tools (Mazle 3e762b14e6ba81e48999c2df1942a56f, Rolly Bally 3e962b14e6ba81fa9c9ae8396354050b).
+3. Find the status lines (see **Status lines**) that start `wormhole-aliens: approved`. Take the first in order: Mazle by iteration number (lowest first), Rolly Bally in page order. If none is left (someone else claimed it), end the run without changing anything.
+4. There is no local dev server. Don't start one on 9073 or 9074. For your own browser checks, serve a build from the master worktree on another port (such as 9173) or use playbot, and stop it before you finish.
 
-`Build status: Approved by JP 2026-10-03 16:05 ET · Started 2026-10-03 16:10 ET · Done 2026-10-03 16:45 ET`
+## Status lines (both games)
+This is the contract shared with every wormhole-aliens project; the full table is in the wormhole-aliens README. Nothing gets built without approval from JP or Gray. Every buildable unit (a Mazle iteration, a Rolly Bally Build plan step) has exactly one status line, a top-level plain-text paragraph:
 
-- A field that hasn't happened yet is a dash: `Approved — · Started — · Done —`.
-- Mazle: the line sits right under each section's **Status:** line and names the iteration: `**Build status (Iteration 10):** Approved — · Started — · Done —`.
-- Rolly Bally: the line replaces the old tag at the start of each Build plan step: `[Build status: Approved — · Started — · Done —]`. Older `[Done <date>]` tags are history; leave them.
-- **Approved** belongs to JP and Gray: `Approved by JP <time>` or `Approved by Gray <time>`, filled in by them or by the spec agent writing down their go. Never fill it yourself unless JP or Gray tells you directly to record their go. "Ready to build" or the work appearing in the Current request don't count as approval.
-- **Started** and **Done** are your fields. Write Started (and save STATE.md) before you change any code. Write Done after the build is live and the Build log entry is written. Take times from `date '+%Y-%m-%d %H:%M %Z'` and write them as `YYYY-MM-DD HH:MM ET`.
-- **When to build:** Approved has a timestamp and Done is still a dash. If the spec of an approved unit changes after its approval time, build the change only once Approved shows a newer timestamp. Until then, finish what was approved and say in the Build log what is waiting.
-- **Paused approvals:** JP or Gray can pause an approved unit mid-build (the spec agent notes it on the Build status line or the Current request). Re-check the unit's Build status and the Current request right before you push. If it's paused, stop, keep the work unshipped, note it in STATE.md, and wait for a new approval.
-- **Not approved yet:** don't build it. Note it in STATE.md as waiting for approval, mention it to JP once, and keep polling. Don't ask again on every tick.
-- These two fields are the only text you may change in a spec section. Everything else there stays the spec agent's.
+`wormhole-aliens: <state>[ (<who/when>)][ — <unit>][ · <notes> …]`
+
+- `draft — Iteration 193`: not ready. Never build it.
+- `approved (Gray 2026-12-13 18:20 ET) — Iteration 183 · build after Iteration 182 is Done`: build it. The approved line **is** the go: nothing else (a ✅ APPROVED note, "Ready to build") is needed or counts. Approval belongs to JP and Gray (either is enough); the spec agent may write it down for them. Never write `approved` yourself, except when you hand back a unit you claimed but didn't start (see **Handing back**).
+- `in progress (<time>) — Iteration 183 · approved Gray 2026-12-13 18:20 ET`: yours. Write it (and save STATE.md) **before you change any code**, keeping the unit and the approval in the notes. This claim is what stops wormhole-aliens from starting the same unit again.
+- `question (<time>) — Iteration 183 · see Build log Q1 · approved Gray …`: you're blocked on the spec agent (see **Build log**).
+- `paused (<who> <time>) — Iteration 183`: JP or Gray paused it. Re-check the line right before you push. If it's paused, stop, keep the work unshipped, note it in STATE.md, and end the run.
+- `done (<time>) — Iteration 183 · 0.183.0 (abc1234) · approved Gray 2026-12-13 18:20 ET · started 16:10 ET`: write it after the build is live and the Build log entry is written.
+- `blocked — <reason>`: when you can't go on and it isn't a question for the spec agent (for example the deploy keeps failing).
+- If an approved unit's spec changed after its approval time, build what was approved and say in the Build log what is waiting for a new approval.
+- Take times from `date '+%Y-%m-%d %H:%M %Z'` and write them as `YYYY-MM-DD HH:MM ET`.
+- Edit a status line in place with the Notion tools: change only that one paragraph, as plain text. The status lines and the Build log are the only things you may change on a plan page. Everything else there is the spec agent's.
+- Older lines starting `Build status` or `[Done <date>]` are history from before 2026-12-16; leave them.
+
+## Build log: how you and the spec agent talk
+Each plan page has a top-level **Build log** heading at the bottom (Rolly Bally's older entries are on the hub page "2026-09-27-rolly-bally"). Append there; never edit spec sections.
+- **Done:** one entry per finished unit (Mazle: the 6-field format below; Rolly Bally: what was built, version and build, tests).
+- **Questions:** if something truly blocks you, add `Q<n> (Builder, <time>): …` entries, numbered, each pointing at the section and bullet it's about, and only for what actually blocks building. Then set the line to `question (<time>) — <unit> · see Build log Q<n> · <approval notes>` and end the run. The spec agent answers under each question (`A<n> (Planner, <time>): …`) and sets the line back to `approved` once JP or Gray says go; wormhole-aliens then starts you again.
+- When you start a unit, read its Build log Q/A entries too: answers there are part of the spec.
+
+## Handing back
+If you claimed a unit but have to stop before changing any code (out of budget, another unit must go first), set its line back to `approved` with the original approval, unchanged, and say why in STATE.md.
 
 ## Versions (both games)
 Every release has a version number and a build. The build is the short commit hash it was built from, so you can always say which build a feature went live in.
 - **Mazle:** `src/playtest/package.json` "version" is `0.<plan iteration>.<fix>`. For example, Iteration 13 ships as 0.13.0 and a later fix to it as 0.13.1. Bump it in `package.json` and both version fields of `package-lock.json` in the same commit as the iteration's code. `vite.config.js` bakes in the version and the build (`GITHUB_SHA` in CI) as `window.MAZLE_VERSION`, and writes `version.json` next to index.html.
 - **Rolly Bally:** `src/rolly-bally/package.json` "version", bumped by one minor number per Build plan step (patch for fixes). Its build already writes `version.json` the same way.
 - **Live check:** after the deploy, curl `…/games/mazle/playtest/version.json` (or `…/games/rolly-bally/version.json`). The version must match and the build must equal the short hash of the commit you pushed.
-- **Report it:** say "Mazle 0.13.0 (build b9f584e)" in the Build log entry's **Version** line, on the Done field (`Done 2026-10-03 16:45 ET · 0.13.0 (b9f584e)`), and in STATE.md.
+- **Report it:** say "Mazle 0.13.0 (build b9f584e)" in the Build log entry's **Version** line, on the `done` status line (`done (2026-10-03 16:45 ET) — Iteration 13 · 0.13.0 (b9f584e) · …`), and in STATE.md.
 
-## End of every tick where anything changed
-Rewrite STATE.md **before** ending the tick: new timestamps, what was built and logged, what you're waiting on, and any half-finished work under **In progress**. Add one line to its Recent events, keeping about the last 10. Write it so a builder with no other context can carry on. Then return `CHANGED:` followed by a short plain-words report for JP (a few lines at most: what was built, version and build, live link, anything waiting or failed).
+## End of every run
+Rewrite STATE.md **before** ending the run: what was built and logged, what you're waiting on, and any half-finished work under **In progress**. Add one line to its Recent events, keeping about the last 10. Write it so a builder with no other context can carry on. When work starts, save STATE.md first (In progress: "building X, nothing logged yet"), so a crash mid-build is recoverable.
 
-When work starts, save STATE.md first (In progress: "building X, nothing logged yet"). That way a crash mid-build is recoverable.
+You may build more than one approved unit in a run, one at a time, each claimed before you start it and closed (`done`, `question`, `blocked`) before you claim the next. Stop taking new units when you're near the run's spend cap; wormhole-aliens starts a new run for whatever is still `approved`. Your final message is saved for humans only: a few plain lines (what was built, version and build, live link, anything waiting or failed).
 
 ## Mazle (src/playtest): spec-agent loop
 Plan page: https://app.notion.com/p/3e762b14e6ba81e48999c2df1942a56f
-- **What to build:** only what the "Current request" names **and** JP or Gray has approved on its section's Build status line (see **Approval and Build status**). A Ready to build section that the Current request doesn't name isn't yours to build yet. Draft and "Parked for later" sections are never yours to build. Apart from Started and Done on the Build status line, never edit spec sections.
-- **New work** means a changed Current request, new Playtest notes, or edits to the spec text of the current iteration. The spec agent sometimes revises an iteration without changing its number, so compare the text, not just the number. Keep a short summary of the current request's text in STATE.md for this comparison.
-- **How to answer:** append exactly one Build log entry per iteration in the 6-field format (Section(s) built / Where to see it / Version / What was built / Deviations from spec / Assumptions made). Version is the release it went live in, e.g. "Mazle 0.13.0 (build b9f584e)". If the same iteration changes again, fix your existing entry instead of adding one. Write in plain gameplay terms for a non-programmer: no code or hosting detail, and keep "What was built" short. Testing status, tradeoffs and suggested next steps go inside the fields, because the spec agent only reads Notion. If something truly blocks you, send numbered questions instead (Response B).
-- **Order:** write Started → build (bump the version) → test → ship (see **Shipping**: commit, push, wait for the deploy) → write the Build log entry → write Done. Put the live link https://graywilliampurcell.github.io/grays-games/games/mazle/playtest/ in "Where to see it", and say plainly if the deploy failed.
+- **What to build:** the approved unit you claimed. Its status line names the iteration (e.g. `Iteration 183`). What that iteration is lives in the **Current request** section, in the paragraph starting `Iteration 183 — …`; it points at the spec sections (e.g. section 2's "Levels 161–170 — the Toy Workshop World plan, level by level" and the world's rules). Read those, plus any Build log Q/A about the iteration. The ✅ APPROVED notes above older Current request entries are history; the status lines (together near the top of section 2 "Levels") carry the approval now.
+- **How to answer:** append exactly one Build log entry per iteration in the 6-field format (Section(s) built / Where to see it / Version / What was built / Deviations from spec / Assumptions made), headed `Iteration N — IMPLEMENTED — YYYY-MM-DD`. Version is the release it went live in, e.g. "Mazle 0.13.0 (build b9f584e)". If the same iteration changes again, fix your existing entry instead of adding one. Write in plain gameplay terms for a non-programmer: no code or hosting detail, and keep "What was built" short. Testing status, tradeoffs and suggested next steps go inside the fields, because the spec agent only reads Notion. Questions go in the Build log as `Q<n>` entries (see **Build log**).
+- **Order:** claim the line (`in progress`) → build (bump the version) → test → ship (see **Shipping**: commit, push, wait for the deploy) → write the Build log entry → set the line to `done`. Put the live link https://graywilliampurcell.github.io/grays-games/games/mazle/playtest/ in "Where to see it", and say plainly if the deploy failed.
 - **Before writing to the Build log,** re-check the page timestamp. The spec agent edits often, sometimes while you're building.
-- **What to commit:** the Mazle files your iteration touched (`src/playtest/index.html`, `js/`, `tools/`, `package.json`, `package-lock.json`, `docs/games/mazle/`). `src/playtest/vite.config.js` holds the version setup. If any other file has changes you didn't make, leave it out and tell JP.
+- **What to commit:** the Mazle files your iteration touched (`src/playtest/index.html`, `js/`, `tools/`, `package.json`, `package-lock.json`, `docs/games/mazle/`). `src/playtest/vite.config.js` holds the version setup. If any other file has changes you didn't make, leave it out and say so in the Build log entry.
 
 **Code map (src/playtest):**
 - `js/levels.js`: fixed level layouts and each level's theme (colors; Level 2 `fluffy`). Level 1 and Level 2 (cotton candy) are both 5×5.
@@ -69,11 +81,11 @@ Plan page: https://app.notion.com/p/3e762b14e6ba81e48999c2df1942a56f
 
 ## Rolly Bally (src/rolly-bally): Build plan steps
 Plan page (Pathways mode) is 3e962b14-e6ba-81fa-9c9a-e8396354050b; the hub page is "2026-09-27-rolly-bally".
-- **What to build:** only a Build plan step whose Build status shows Approved by JP or Gray with a timestamp and no Done (see **Approval and Build status**). `[Draft]` or `Approved —` means do nothing.
-- **Step by step:** write Started on the step, then build per src/rolly-bally/CONTRACT.md, with tests in test/pathways-*.test.js.
+- **What to build:** the approved step you claimed. Each Build plan step is a numbered item; its status line is the plain paragraph right after it (`wormhole-aliens: … — C1`). Older steps carry `[Done <date>]` tags; leave them.
+- **Step by step:** claim the line, then build per src/rolly-bally/CONTRACT.md, with tests in test/pathways-*.test.js.
 - **Shipping:** see **Shipping** below, with Rolly Bally's files only. Run `npm test` in the worktree before committing.
-- **Finishing:** bump the version with the step's code (see **Versions**), write the hub page's Build log entry with the version and build, then write Done on the step with the version. On the plan page, change only the Started and Done fields, never the Status line or other text.
-- **Questions:** answer any new "Questions from JP for the build agent" in the hub Build log. If the scope is unclear, write your question in the Build log and stop.
+- **Finishing:** bump the version with the step's code (see **Versions**), write the Build log entry on the plan page with the version and build, then set the line to `done` with the version.
+- **Questions:** older questions from JP live under "Questions from JP for the build agent"; new ones go through the Build log (see **Build log**).
 - **Ports:** if something is running on 9074 it's JP's own, so leave it. Use another port, such as 9174, for your own browser checks.
 
 ## Shipping (both games): every build is committed, pushed and deployed
@@ -85,10 +97,11 @@ Every finished build goes live before you report it done. Master is the only rem
    - Both games: `cd tools/playbot && npm ci && PLAYBOT_HOST=127.0.0.1 PLAYBOT_PORT=9180 node bin/playbot.js ci <mazle|rolly-bally> --dist ../../src/<playtest|rolly-bally>/dist [--hook-optional] --out out/ci/<game>`.
    - If a check fails, fix the problem and don't push.
 4. **Commit with explicit paths** (`git commit -m … -- <paths>`). Never use `git commit -- .`, `git add -A` or a bare commit. Check `git show --stat HEAD` before pushing. Then `git push origin HEAD:master`.
-5. **Wait for the deploy.** `gh` isn't installed, so poll the public API in a background Bash job (the harness tells you when it exits) until the run for your commit finishes:
-   `sha=$(git rev-parse HEAD); until r=$(curl -s "https://api.github.com/repos/graywilliampurcell/grays-games/actions/runs?head_sha=$sha") && echo "$r" | grep -q '"status": "completed"'; do sleep 20; done; echo "$r" | grep -m1 '"conclusion"'`
+5. **Wait for the deploy.** `gh` isn't installed, so poll the public API in the foreground (this run is headless: don't leave a background job behind and end the turn). Each call may run up to 10 minutes; repeat it until the run for your commit has finished:
+   `sha=$(git rev-parse HEAD); for i in $(seq 27); do r=$(curl -s "https://api.github.com/repos/graywilliampurcell/grays-games/actions/runs?head_sha=$sha"); echo "$r" | grep -q '"status": "completed"' && break; sleep 20; done; echo "$r" | grep -m1 '"conclusion"'`
+   (about 9 minutes at most; if there's no conclusion yet, run it again).
 6. **If the conclusion is `success`,** curl the live page and check it returns 200. Check that the live `version.json` shows the new version and your commit's short hash (see **Versions**). Record the version and hash in STATE.md.
-7. **If it failed,** read the run's logs, using the html_url from the API (job logs are at `/repos/graywilliampurcell/grays-games/actions/runs/<id>/jobs`). Fix the problem and ship again. If you can't fix it, leave a note in STATE.md under In progress and tell JP.
+7. **If it failed,** read the run's logs, using the html_url from the API (job logs are at `/repos/graywilliampurcell/grays-games/actions/runs/<id>/jobs`). Fix the problem and ship again. If you can't fix it, leave a note in STATE.md under In progress and set the line to `blocked — deploy failed: <short reason>`.
 8. **Afterwards,** leave the main checkout alone. Don't copy builds back into it or pull it; JP updates it when JP wants to.
 
 ## Ground rules
@@ -96,6 +109,6 @@ Every finished build goes live before you report it done. Master is the only rem
 - Never edit, commit or merge in the main checkout unless JP asks. Build and ship games only through the master worktree (see Shipping).
 - Don't `pkill -f` with a pattern that also matches your own shell command; that kills the shell.
 - Source nvm first for Node commands: `source ~/.nvm/nvm.sh`.
-- Your final message goes back to the main session, not to JP directly. It must start with `NO_CHANGE`, `CHANGED:` or `QUESTION:`, and stay short. Don't call ScheduleWakeup; the main session schedules the next tick.
+- Nobody reads your chat output during the run. Anything JP, Gray or the spec agent must see goes on the status line or in the Build log. Don't call ScheduleWakeup.
 - STATE.md is gitignored, so never commit it.
 - Never commit IP addresses (including home-network ones), JP's personal hostnames or domains, or home-directory paths. Before every commit, grep the diff for them; machine-specific values go in STATE.md.
