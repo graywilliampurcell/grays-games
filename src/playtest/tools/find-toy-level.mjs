@@ -6,6 +6,7 @@
 //   SEEDS=40 node tools/find-toy-level.mjs level162 46 1620000   # the Watching Teddy Bear: one bear's stretch and one floorboard
 //   SEEDS=40 node tools/find-toy-level.mjs level163 46 1630000   # the Jack-in-the-Box: one jack's cell and one bear's stretch
 //   SEEDS=40 node tools/find-toy-level.mjs level164 46 1640000   # the Cobweb Block: one 3-cell hole ('O') and one floorboard
+//   SEEDS=40 node tools/find-toy-level.mjs level165 46 1650000   # the Midnight Toy Train: one train hallway ('q') and one Cobweb Block hole
 //
 // Arguments: rule, [dead ends], [first seed]; SEEDS=n sets how many seeds to
 // try. Run many first seeds in parallel.
@@ -42,6 +43,10 @@ const RULES = {
     // stretch of the path, crossed on the Cobweb Block, and one creaky
     // floorboard, spaced apart
     level164: { name: 'Level 164', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, platforms: 1, platformCells: 3, floorboards: 1 },
+    // The Midnight Toy Train: exactly one train hallway ('q' blocks, laid out
+    // like Farm World's grumpy goat hallway, 5 corridor cells across the
+    // path) and one Cobweb Block hole, spaced apart
+    level165: { name: 'Level 165', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 60, goat: true, goatEarly: true, platforms: 1, platformCells: 3 },
     level162: { name: 'Level 162', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, teddies: 1, floorboards: 1 },
 };
 const rule = RULES[process.argv[2]];
@@ -67,6 +72,9 @@ const GOAT_ARM = (GOAT_CELLS - 1) / 2; // cells on each side of the path
 const CORN_CELLS = rule.cornCells ?? 5; // a cornfield's stretch of the path (at least 4)
 const CHICKEN_CELLS = 5; // a chicken's hallway is 5 straight path cells, its coop one cell off the first
 const GOATS = rule.goats ?? (rule.goat ? 1 : 0); // how many grumpy goat hallways
+// Lay the hallways as the path goes (always for two or more; for one when
+// rule.goatEarly, which finds 16 x 16 mazes much faster)
+const GOATS_EARLY = GOATS > 1 || !!rule.goatEarly;
 const PATH_LENGTH = COLS * ROWS - DEAD_ENDS * DEPTH - (rule.sneaky ? 3 : 0) - GOATS * (GOAT_CELLS - 1) - (rule.chicken ? 1 : 0);
 const SEEDS = Number(process.env.SEEDS ?? 4000);
 const STEPS_PER_SEED = 200000;
@@ -166,7 +174,7 @@ function stillSplits(used, head, remaining) {
         }
         // (one goat: his two arms can still take 2 cells out of up to two
         // patches; with more goats, their arms are already used as the path goes)
-        if (reachable) { room += size; east ||= touchesEast; } else if (size % 3 !== 0 && (GOATS !== 1 || ++odd > 2)) return false;
+        if (reachable) { room += size; east ||= touchesEast; } else if (size % 3 !== 0 && (GOATS_EARLY || ++odd > 2)) return false;
     }
     return room >= remaining && (east || head.i === COLS - 1);
 }
@@ -214,7 +222,7 @@ function layPath(random) {
     function extend() {
         if (++steps > STEPS_PER_SEED) return false;
         const last = path[path.length - 1];
-        if (path.length === PATH_LENGTH && GOATS > 1) return last.i === COLS - 1 && path.goatList.length === GOATS && leftoverSplits(used) && (path.goats = [path.goatList.slice()]).length > 0;
+        if (path.length === PATH_LENGTH && GOATS_EARLY) return last.i === COLS - 1 && path.goatList.length === GOATS && leftoverSplits(used) && (path.goats = [path.goatList.slice()]).length > 0;
         if (path.length === PATH_LENGTH && GOATS) return last.i === COLS - 1 && (path.goats = goatSets(path, used)).length > 0;
         if (path.length === PATH_LENGTH) return last.i === COLS - 1 && (DEPTH === 3 ? leftoverSplits(used) : leftoverPairs(used, path));
         if (COLS - 1 - last.i > PATH_LENGTH - path.length) return false;
@@ -241,7 +249,7 @@ function layPath(random) {
         // three cells in a line), it can take GOAT_ARM free cells straight out
         // on both sides of the middle one for a goat's hallway (used from then
         // on), the goats' path cells at least 3 apart
-        if (GOATS > 1) {
+        if (GOATS_EARLY) {
             path.goatList ??= [];
             const m = path.length - 2;
             const [low, high] = [Math.ceil(PATH_LENGTH * 0.12), Math.floor(PATH_LENGTH * 0.88)];
@@ -387,7 +395,10 @@ function hang(path, random) {
     let sneaky = null;
     let rest = leftover;
     if (GOATS) {
-        for (const goats of shuffle([...path.goats], random).slice(0, 24)) {
+        // (up to 24 tries, going round the ways to lay the hallways again if
+        // there are fewer: splitting into dead ends is random)
+        const sets = shuffle([...path.goats], random).slice(0, 24);
+        for (const goats of Array.from({ length: 24 }, (_, k) => sets[k % sets.length])) {
             const hall = new Set(goats.flatMap((goat) => goat.arms.flat()).map(key));
             const chains = splitIntoDeadEnds(leftover.filter((c) => !hall.has(key(c))), onPath, random);
             if (chains) return link(path, null, chains, onPath, random, goats);

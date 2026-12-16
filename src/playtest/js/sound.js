@@ -4493,6 +4493,29 @@ const TUNES = {
         ],
         lead: { wave: 'sawtooth', level: 0.08, length: 0.6, brightness: 900 },
     },
+    // Level 165's Midnight Toy Train: a steady, mysterious chugging tune in
+    // E minor, the bass going like wheels on a track and a little whistle-like
+    // tune riding over it
+    toytrain: {
+        tempo: 96,
+        bars: [[40, 'min'], [40, 'min'], [36, 'maj'], [35, 'maj'], [40, 'min'], [33, 'min'], [36, 'maj'], [35, 'maj']],
+        bass: [0, 7, 0, 7, 0, 7, 0, 7],
+        bassLength: 0.2,
+        stabs: [2, 6],
+        stabLevel: 0.03,
+        ticks: true,
+        melody: [
+            76, null, 79, null, null, null, 76, null,
+            75, null, null, null, 71, null, null, null,
+            72, null, 76, null, 79, null, 81, null,
+            83, null, null, null, 78, null, null, null,
+            76, null, 79, null, null, null, 83, null,
+            81, null, 76, null, 72, null, null, null,
+            79, null, 78, null, 76, null, 75, null,
+            71, null, null, null, null, null, null, null,
+        ],
+        lead: { wave: 'triangle', level: 0.13, length: 0.3, brightness: 1500 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {
@@ -6250,6 +6273,56 @@ export class Sound {
         o.stop(t + 0.7);
         wobble.start(t + 0.02);
         wobble.stop(t + 0.7);
+    }
+
+    // The Midnight Toy Train's whistle: "toot toot!", two bright breathy
+    // toy-whistle notes
+    trainWhistle(volume = 1) {
+        if (!this.settings.sfx || !this.ctx) return;
+        this.onEvent('trainWhistle');
+        const t0 = this.ctx.currentTime + 0.01;
+        for (const [start, length] of [[0, 0.22], [0.3, 0.42]]) {
+            const t = t0 + start;
+            for (const [f, level] of [[hz(81), 0.12], [hz(85), 0.09], [hz(88), 0.06]]) {
+                const o = this.ctx.createOscillator();
+                o.type = 'triangle';
+                o.frequency.setValueAtTime(f * 0.97, t);
+                o.frequency.linearRampToValueAtTime(f, t + 0.05);
+                const g = this.ctx.createGain();
+                g.gain.setValueAtTime(0.0001, t);
+                g.gain.exponentialRampToValueAtTime(level * volume, t + 0.03);
+                g.gain.setValueAtTime(level * volume, t + length - 0.05);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+                o.connect(g).connect(this.sfxBus);
+                o.start(t);
+                o.stop(t + length + 0.02);
+            }
+            const hp = this.ctx.createBiquadFilter();
+            hp.type = 'bandpass';
+            hp.frequency.value = 3000;
+            const ng = this.ctx.createGain();
+            ng.gain.setValueAtTime(0.0001, t);
+            ng.gain.exponentialRampToValueAtTime(0.05 * volume, t + 0.03);
+            ng.gain.exponentialRampToValueAtTime(0.0001, t + length);
+            this.noiseSource(t, length + 0.02).connect(hp).connect(ng).connect(this.sfxBus);
+        }
+    }
+
+    // One "chugga" of the toy train: a short, soft puff of steam (a little
+    // louder on the beat), `volume` 0..1
+    trainChug(volume = 1, accent = false) {
+        if (!this.settings.sfx || !this.ctx || volume <= 0.01) return;
+        this.onEvent('trainChug');
+        const t = this.ctx.currentTime + 0.01;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = accent ? 1400 : 1900;
+        bp.Q.value = 1.2;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime((accent ? 0.22 : 0.13) * volume, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+        this.noiseSource(t, 0.14).connect(bp).connect(g).connect(this.sfxBus);
     }
 
     // The attic's clock ticking quietly somewhere (Toy Workshop World):

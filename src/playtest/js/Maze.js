@@ -2573,6 +2573,20 @@ const JACK_WARN = 1;
 const JACK_SINK = 2;
 const JACK_CYCLE = JACK_TUNE + JACK_WARN + JACK_SINK;
 const JACK_NEAR = 1.5;
+
+// Toy Workshop World's Midnight Toy Train (Level 165 on): an old wind-up toy
+// train runs along a straight hallway ('q' blocks in the attic, 5 corridor
+// cells long, the path crossing its middle cell), always the same way: out of
+// a tunnel at its west or north end, along at about walking speed, into a
+// tunnel at the other end, then again, every TRAIN_CYCLE seconds (the game
+// step, so it freezes while paused; resets to the start don't touch it).
+// TRAIN_WARN seconds before it comes out it whistles and its headlight glows
+// on the track. Touching it is "Ouch!".
+const TRAIN_CYCLE = 5;
+const TRAIN_SPEED = 7;
+const TRAIN_WARN = 1.5;
+const TRAIN_LENGTH = 2.6;
+const TRAIN_WIDTH = 1.5;
 // The Cobweb Block ride (Level 164 on): a big toy block over a hole in the
 // attic floor slides back and forth on its own, waiting COBWEB_WAIT at each
 // edge and crossing at Level 17's platform speed. Back to its start edge on
@@ -3370,6 +3384,12 @@ export class Maze {
                 Object.assign(g, { walkTime: walk, wait: walk, cycle: 4 * walk, time: index ? 3 * walk + 0.001 : 0.002 });
             });
         }
+        // In the attic a 'q' hallway is the Midnight Toy Train's (Level 165 on)
+        this.trains = [];
+        if (this.theme.toy) {
+            this.trains = this.goats.map((g) => this.setUpTrain(g));
+            this.goats = [];
+        }
         for (const g of this.goats) this.goatPose(g);
         // Each chasing chicken: her hallway, and the coop that touches it
         const box = (blocks) => {
@@ -3792,6 +3812,7 @@ export class Maze {
         for (const t of this.trampolines) this.createTrampoline(t);
         for (const f of this.fogs) this.createFog(f);
         for (const g of this.goats) this.createGoat(g);
+        for (const t of this.trains) this.createTrain(t);
         for (const c of this.chickens) this.createChicken(c);
         this.scene.add(this.root);
     }
@@ -11614,6 +11635,221 @@ export class Maze {
             cloud.position.x += dt * 1.2;
             if (cloud.position.x > this.farmCenter.x + 260) cloud.position.x = this.farmCenter.x - 260;
         }
+    }
+
+    // A train's hallway: it runs from lo (the west or north end) to hi; s is
+    // its middle along the hallway, from just inside lo's tunnel to just
+    // inside hi's
+    setUpTrain(g) {
+        const t = { minX: g.minX, maxX: g.maxX, minZ: g.minZ, maxZ: g.maxZ, alongX: g.alongX, center: g.center, time: 0 };
+        t.lo = g.alongX ? g.minX : g.minZ;
+        t.hi = g.alongX ? g.maxX : g.maxZ;
+        t.runTime = (t.hi - t.lo + TRAIN_LENGTH) / TRAIN_SPEED;
+        t.cycle = TRAIN_CYCLE;
+        // Starts hidden, a moment before its first whistle
+        t.time = t.runTime + 0.5;
+        this.trainPose(t);
+        return t;
+    }
+
+    // Where the train is at its time in the cycle: out (running in the
+    // hallway), warn (whistled, coming any moment), s
+    trainPose(t) {
+        const k = ((t.time % t.cycle) + t.cycle) % t.cycle;
+        t.out = k < t.runTime;
+        t.warn = !t.out && k >= t.cycle - TRAIN_WARN;
+        t.s = t.out ? t.lo - TRAIN_LENGTH / 2 + k * TRAIN_SPEED : t.lo - TRAIN_LENGTH;
+        t.untilOut = t.out ? 0 : t.cycle - k;
+        return t;
+    }
+
+    // Is any part of a circle `radius` round `point` touching the train?
+    // Only while it's out, only the part of it in the hallway (not in a tunnel)
+    trainTouches(t, point, radius) {
+        if (!t.out) return false;
+        const a0 = Math.max(t.lo, t.s - TRAIN_LENGTH / 2);
+        const a1 = Math.min(t.hi, t.s + TRAIN_LENGTH / 2);
+        if (a1 <= a0) return false;
+        const mid = t.alongX ? (t.minZ + t.maxZ) / 2 : (t.minX + t.maxX) / 2;
+        const box = t.alongX
+            ? { minX: a0, maxX: a1, minZ: mid - TRAIN_WIDTH / 2, maxZ: mid + TRAIN_WIDTH / 2 }
+            : { minX: mid - TRAIN_WIDTH / 2, maxX: mid + TRAIN_WIDTH / 2, minZ: a0, maxZ: a1 };
+        const dx = Math.max(box.minX - point.x, 0, point.x - box.maxX);
+        const dz = Math.max(box.minZ - point.z, 0, point.z - box.maxZ);
+        return Math.hypot(dx, dz) < radius;
+    }
+
+    // How loud a train is at point (0..1): from its hallway, fading over 18
+    trainHearing(t, point) {
+        if (!point) return 0;
+        const dx = Math.max(t.minX - point.x, 0, point.x - t.maxX);
+        const dz = Math.max(t.minZ - point.z, 0, point.z - t.maxZ);
+        return Math.max(0, 1 - Math.hypot(dx, dz) / 18);
+    }
+
+    // Run every train on and say what happened: [{ train, event: 'whistle' | 'out' | 'in' | 'hit' }]
+    updateTrains(dt, point, radius) {
+        const events = [];
+        for (const t of this.trains) {
+            const { out, warn } = t;
+            t.time += dt;
+            this.trainPose(t);
+            if (t.warn && !warn) events.push({ train: t, event: 'whistle' });
+            if (t.out && !out) events.push({ train: t, event: 'out' });
+            if (!t.out && out) events.push({ train: t, event: 'in' });
+            if (point && this.trainTouches(t, point, radius)) events.push({ train: t, event: 'hit' });
+            this.showTrain(t);
+        }
+        return events;
+    }
+
+    // An old wind-up toy train on a wooden toy track: a faded red engine
+    // with a black boiler, a tall chimney, gold trim, a big brass wind-up key
+    // and one glowing yellow headlight, pulling a little blue coal truck.
+    // At each end of the hallway, a toy tunnel in the end wall.
+    createTrain(t) {
+        const len = t.hi - t.lo;
+        const mid = t.alongX ? (t.minZ + t.maxZ) / 2 : (t.minX + t.maxX) / 2;
+        const at = (a, c, y = 0) => (t.alongX ? new THREE.Vector3(a, y, c) : new THREE.Vector3(c, y, a));
+        const yaw = t.alongX ? -Math.PI / 2 : Math.PI; // faces +x or +z (toward hi)
+        // The track: two rails and sleepers along the whole hallway
+        const track = new THREE.Group();
+        const wood = new THREE.MeshStandardMaterial({ color: 0x9a7448, roughness: 0.9 });
+        const rail = new THREE.MeshStandardMaterial({ color: 0x5a5a62, roughness: 0.5, metalness: 0.6 });
+        for (const side of [-0.45, 0.45]) {
+            const r = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, len), rail);
+            r.position.set(side, 0.05, 0);
+            track.add(r);
+        }
+        for (let a = 0.4; a < len; a += 0.8) {
+            const sl = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.04, 0.25), wood);
+            sl.position.set(0, 0.02, a - len / 2);
+            track.add(sl);
+        }
+        track.position.copy(at(t.lo + len / 2, mid));
+        track.rotation.y = t.alongX ? Math.PI / 2 : 0;
+        this.root.add(track);
+        // Tunnels: dark arches in the end walls
+        const stone = new THREE.MeshStandardMaterial({ color: 0x6a5a4a, roughness: 0.95 });
+        const dark = new THREE.MeshBasicMaterial({ color: 0x050302 });
+        for (const [end, dir] of [[t.lo, 1], [t.hi, -1]]) {
+            const tunnel = new THREE.Group();
+            const hole = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), dark);
+            hole.position.set(0, 0.85, 0.01);
+            tunnel.add(hole);
+            const arch = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.18, 6, 16, Math.PI), stone);
+            arch.position.set(0, 0.95, 0.05);
+            tunnel.add(arch);
+            for (const x of [-0.95, 0.95]) {
+                const post = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.95, 0.2), stone);
+                post.position.set(x, 0.47, 0.05);
+                tunnel.add(post);
+            }
+            tunnel.position.copy(at(end, mid));
+            // face into the hallway
+            tunnel.rotation.y = t.alongX ? (dir > 0 ? Math.PI / 2 : -Math.PI / 2) : dir > 0 ? 0 : Math.PI;
+            this.root.add(tunnel);
+        }
+        // The train itself (built facing -z, turned to face hi)
+        const train = new THREE.Group();
+        const red = new THREE.MeshStandardMaterial({ color: 0x9a2e26, roughness: 0.7 });
+        const black = new THREE.MeshStandardMaterial({ color: 0x1e1c1e, roughness: 0.6, metalness: 0.3 });
+        const gold = new THREE.MeshStandardMaterial({ color: 0xc0962e, roughness: 0.4, metalness: 0.6 });
+        const blue = new THREE.MeshStandardMaterial({ color: 0x2e4a8a, roughness: 0.7 });
+        const engine = new THREE.Group();
+        const base = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.2, 1.6), red);
+        base.position.y = 0.3;
+        engine.add(base);
+        const boiler = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 1.0, 14), black);
+        boiler.rotation.x = Math.PI / 2;
+        boiler.position.set(0, 0.68, -0.25);
+        engine.add(boiler);
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.06, 14), gold);
+        band.rotation.x = Math.PI / 2;
+        band.position.set(0, 0.68, -0.5);
+        engine.add(band);
+        const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.09, 0.5, 10), black);
+        chimney.position.set(0, 1.25, -0.55);
+        engine.add(chimney);
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.85, 0.6), red);
+        cab.position.set(0, 0.82, 0.45);
+        engine.add(cab);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 0.75), black);
+        roof.position.set(0, 1.28, 0.45);
+        engine.add(roof);
+        const key = new THREE.Group();
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.3, 8), gold);
+        shaft.rotation.z = Math.PI / 2;
+        shaft.position.x = 0.15;
+        key.add(shaft);
+        for (const y of [-0.13, 0.13]) {
+            const loop = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.035, 6, 12), gold);
+            loop.rotation.y = Math.PI / 2;
+            loop.position.set(0.3, y, 0);
+            key.add(loop);
+        }
+        key.position.set(0.5, 0.85, 0.45);
+        engine.add(key);
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe9a0 }));
+        lamp.position.set(0, 0.68, -0.8);
+        engine.add(lamp);
+        for (const z of [-0.5, 0.0, 0.5]) {
+            for (const x of [-0.55, 0.55]) {
+                const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 12), black);
+                wheel.rotation.z = Math.PI / 2;
+                wheel.position.set(x, 0.2, z);
+                engine.add(wheel);
+            }
+        }
+        engine.position.z = -0.5;
+        train.add(engine);
+        const truck = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.45, 0.8), blue);
+        truck.position.set(0, 0.45, 0.85);
+        train.add(truck);
+        const coal = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 0.65), black);
+        coal.position.set(0, 0.72, 0.85);
+        train.add(coal);
+        train.rotation.y = yaw;
+        const headlight = new THREE.PointLight(0xffd27a, 0.9, 6, 2);
+        headlight.position.set(0, 0.7, -1.5);
+        train.add(headlight);
+        this.root.add(train);
+        // The headlight's glow on the track ahead of the tunnel (the warning)
+        const glowTexture = (() => {
+            const c = document.createElement('canvas');
+            c.width = c.height = 64;
+            const x = c.getContext('2d');
+            const grad = x.createRadialGradient(32, 32, 2, 32, 32, 32);
+            grad.addColorStop(0, 'rgba(255,230,150,1)');
+            grad.addColorStop(1, 'rgba(255,200,100,0)');
+            x.fillStyle = grad;
+            x.fillRect(0, 0, 64, 64);
+            return new THREE.CanvasTexture(c);
+        })();
+        const glow = new THREE.Mesh(
+            new THREE.PlaneGeometry(2.4, 3.2),
+            new THREE.MeshBasicMaterial({ map: glowTexture, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })
+        );
+        glow.rotation.x = -Math.PI / 2;
+        if (t.alongX) glow.rotation.z = Math.PI / 2;
+        glow.position.copy(at(t.lo + 1.4, mid, 0.04));
+        this.root.add(glow);
+        Object.assign(t, { object: train, wheels: engine, glow, mid, at });
+        this.showTrain(t);
+    }
+
+    showTrain(t) {
+        if (!t.object) return;
+        t.object.visible = t.out;
+        if (t.out) {
+            t.object.position.copy(t.at(t.s, t.mid));
+            t.object.position.y = Math.abs(Math.sin(t.time * 22)) * 0.025;
+        }
+        const k = ((t.time % t.cycle) + t.cycle) % t.cycle;
+        // The glow grows through the warning, and fades as the train comes out
+        const glow = t.warn ? 0.35 + 0.65 * (1 - t.untilOut / TRAIN_WARN) : t.out && k < 0.4 ? 1 - k / 0.4 : 0;
+        t.glow.material.opacity = glow;
+        t.glow.visible = glow > 0.01;
     }
 
     // Where a goat is at its time in the cycle: s (its middle along the

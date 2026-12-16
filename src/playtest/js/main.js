@@ -99,6 +99,37 @@ function updateJacks(deltaTime) {
     }
 }
 
+// The Midnight Toy Train (Toy Workshop World, Level 165 on): "toot toot!"
+// as it's about to come out, "chugga-chugga" while it runs, Ouch if it hits you
+const TRAIN_CHUG_TIME = 0.18;
+function updateTrains(deltaTime) {
+    const point = escaped ? null : player.position;
+    for (const { train, event } of maze.updateTrains(deltaTime, point, player.radius)) {
+        if (event === 'whistle') {
+            testHooks?.emit('trainWhistle');
+            sound.trainWhistle(Math.max(0.3, maze.trainHearing(train, player.position)));
+        } else if (event === 'hit' && !escaped) {
+            backToStart();
+            testHooks?.emit('spike', { what: 'train' });
+            testHooks?.emit('train');
+            sound.ouch();
+            showMessage('Ouch! The toy train hit you. Back to the start.');
+        }
+    }
+    for (const train of maze.trains) {
+        if (!train.out) {
+            train.chug = 0;
+            continue;
+        }
+        train.chug = (train.chug ?? 0) + deltaTime;
+        if (train.chug >= TRAIN_CHUG_TIME) {
+            train.chug -= TRAIN_CHUG_TIME;
+            train.chugBeat = ((train.chugBeat ?? 0) + 1) % 4;
+            sound.trainChug(maze.trainHearing(train, player.position), train.chugBeat % 2 === 0);
+        }
+    }
+}
+
 // The Watching Teddy Bear's countdown: the number while a bear sees you
 // (10, 9, ... 1), hidden otherwise
 function showCountdown() {
@@ -940,6 +971,7 @@ function step(deltaTime) {
     // music-box tune, louder the closer you are and a little quieter just
     // before the POP; in its cell or right next to it at the pop: Ouch
     if (maze.jacks?.length) updateJacks(deltaTime);
+    if (maze.trains?.length) updateTrains(deltaTime);
     // The attic's clock, ticking quietly somewhere (Toy Workshop World)
     if (maze.theme.toy && !escaped) {
         clockTime += deltaTime;
