@@ -1107,7 +1107,15 @@ function checkSpikeAndDoor() {
 
     // Walking into the gap (no platform under you) works like a spike.
     // Never while a marshmallow is bouncing you over the chocolate.
-    if (!player.shove?.hop && maze.fallsIntoGap(player.position) && maze.theme.pirate) {
+    // Toy Workshop World's Cobweb Block (Level 164 on): over the hole behind
+    // the block is its sticky cobweb, not a fall
+    if (!player.shove?.hop && maze.inCobweb?.(player.position)) {
+        backToStart();
+        testHooks?.emit('spike', { what: 'cobweb' });
+        testHooks?.emit('cobweb');
+        sound.ouch();
+        showMessage('Ouch! You got stuck in the cobweb. Back to the start.');
+    } else if (!player.shove?.hop && maze.fallsIntoGap(player.position) && maze.theme.pirate) {
         startWaterFall();
     } else if (!player.shove?.hop && maze.theme.farm && maze.fallsIntoGap(player.position)) {
         splatInMud();
@@ -1124,6 +1132,7 @@ function checkSpikeAndDoor() {
                 : maze.theme.dino ? 'Ouch! You fell in the pit. Back to the start.'
                 : maze.theme.skyland ? 'Ouch! You fell off the island. Back to the start.'
                 : maze.theme.mushroom ? 'Ouch! You fell in the acid. Back to the start.'
+                : maze.theme.toy ? 'Ouch! You fell. Back to the start.'
                 : 'Whoops! You fell off. Back to the start.');
     }
 

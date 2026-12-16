@@ -2573,6 +2573,13 @@ const JACK_WARN = 1;
 const JACK_SINK = 2;
 const JACK_CYCLE = JACK_TUNE + JACK_WARN + JACK_SINK;
 const JACK_NEAR = 1.5;
+// The Cobweb Block ride (Level 164 on): a big toy block over a hole in the
+// attic floor slides back and forth on its own, waiting COBWEB_WAIT at each
+// edge and crossing at Level 17's platform speed. Back to its start edge on
+// any reset.
+const COBWEB_WAIT = 1.5;
+// How deep the hole goes, down to the room below where the manager checks toys
+const COBWEB_HOLE_DEPTH = 14;
 
 // The attic floor: Pirate Ship World's planks, with dust over them (pale
 // gray specks and soft dusty patches)
@@ -2661,6 +2668,68 @@ function creakyBoardTexture() {
     }
     const texture = new THREE.CanvasTexture(canvas);
     return texture;
+}
+
+// The Cobweb Block's sides: old painted wood, a faded blue-green with a
+// worn darker border, and a big letter A so faded you can barely see it
+function cobwebBlockTexture() {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#7f9a96';
+    g.fillRect(0, 0, size, size);
+    let r = 164;
+    const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    // Worn patches and wood grain showing through
+    for (let k = 0; k < 60; k++) {
+        g.fillStyle = `rgba(${150 + random() * 40},${130 + random() * 30},${100 + random() * 20},${0.12 + random() * 0.15})`;
+        g.fillRect(random() * size, random() * size, 6 + random() * 30, 2 + random() * 5);
+    }
+    g.strokeStyle = 'rgba(60,70,70,0.55)';
+    g.lineWidth = 14;
+    g.strokeRect(10, 10, size - 20, size - 20);
+    // The letter, barely there
+    g.fillStyle = 'rgba(235,225,200,0.13)';
+    g.font = 'bold 170px serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('A', size / 2, size / 2 + 10);
+    return new THREE.CanvasTexture(canvas);
+}
+
+// The Cobweb Block's cobweb: long sticky threads along the hole, criss-
+// crossed by sagging cross threads, pale and a little see-through
+function cobwebSheetTexture() {
+    const w = 128;
+    const h = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const g = canvas.getContext('2d');
+    g.strokeStyle = 'rgba(240,240,250,0.85)';
+    g.lineWidth = 1.5;
+    for (let k = 0; k <= 8; k++) {
+        g.beginPath();
+        g.moveTo((k / 8) * w, 0);
+        g.quadraticCurveTo((k / 8) * w + (k % 2 ? 6 : -6), h / 2, (k / 8) * w, h);
+        g.stroke();
+    }
+    for (let y = 8; y < h; y += 14) {
+        g.beginPath();
+        g.moveTo(0, y);
+        g.quadraticCurveTo(w / 2, y + 8, w, y);
+        g.stroke();
+    }
+    g.lineWidth = 1;
+    g.strokeStyle = 'rgba(240,240,250,0.5)';
+    for (let k = 0; k < 10; k++) {
+        g.beginPath();
+        g.moveTo(0, k * 26);
+        g.lineTo(w, k * 26 + 40);
+        g.stroke();
+    }
+    return new THREE.CanvasTexture(canvas);
 }
 
 // A light cobweb: thin pale threads out from one corner and a few sagging
@@ -7556,6 +7625,8 @@ export class Maze {
         const longNeck = !!this.theme.dino;
         // Farm World: a field of deep mud crossed on the wagon a little red tractor pulls
         const tractor = !!this.theme.farm;
+        // Toy Workshop World: a hole in the attic floor crossed on the Cobweb Block
+        const cobweb = !!this.theme.toy;
         // Pirate Ship World: walk the plank (a level with a plank width) or ride the cannons;
         // when the level marks its plank gaps ('F'), only those are planks
         const plank = this.theme.pirate && this.plank > 0 && (!this.plankGapsMarked || blocks.some((b) => b.fast)) ? this.plank : 0;
@@ -7601,6 +7672,7 @@ export class Maze {
             carpet, // Desert Pyramid World: a sand pit crossed on a flying carpet that keeps its own cycle
             longNeck, // Dinosaur World: a pit crossed on a long-neck dinosaur's head (moves like the hover platform)
             tractor, // Farm World: a mud field crossed on a tractor's wagon (moves like the hover platform)
+            cobweb, // Toy Workshop World: a hole crossed on a toy block that keeps its own cycle, a cobweb behind it
             turn: startAt === low ? 1 : -1, // tractor: which way it faces along the field (-1..1 while it turns round)
             driving: false, // tractor: on the move
             cannon, // Pirate Ship World: a water gap crossed by being fired from a cannon
@@ -7653,6 +7725,12 @@ export class Maze {
             // The cannons: empty, fuses out
             if (p.cannon) {
                 for (const c of p.cannons) Object.assign(c, { phase: 'empty', time: 0, mustLeave: false });
+                continue;
+            }
+            // The Cobweb Block: back to its start edge, its cycle from the start
+            if (p.cobweb) {
+                Object.assign(p, { at: p.startAt, target: p.startAt, phase: 'rest', time: 0, carrying: false });
+                this.showPlatform(p);
                 continue;
             }
             // The flying carpet keeps its cycle (a reset to the start doesn't change it)
@@ -7796,6 +7874,7 @@ export class Maze {
         if (p.balloon) return this.updateBalloon(p, dt, position, velocity, radius);
         if (p.sled) return this.updateSled(p, dt, position, velocity, radius);
         if (p.carpet) return this.updateCarpet(p, dt, position, velocity, radius);
+        if (p.cobweb) return this.updateCobwebBlock(p, dt, position);
         const { along, across, width } = this.gapCoords(position, p);
         const inRange = across >= 0 && across < width;
         const fullyOn = inRange && along - radius >= p.at && along + radius <= p.at + PLATFORM_LENGTH;
@@ -8437,6 +8516,12 @@ export class Maze {
         if (p.sled) {
             this.createIceCrack(p);
             this.createSled(p);
+            this.showPlatform(p);
+            return;
+        }
+        if (p.cobweb) {
+            this.createAtticHole(p);
+            this.createCobwebBlock(p);
             this.showPlatform(p);
             return;
         }
@@ -9241,6 +9326,7 @@ export class Maze {
         else p.object.position.set((g.minX + g.maxX) / 2, y, g.minZ + middle);
         if (p.longNeck) this.showLongNeck(p);
         if (p.tractor) this.showTractor(p);
+        if (p.cobweb) this.showCobweb(p);
     }
 
     // The marshmallow this point is standing on (Candy World), if any
@@ -10563,6 +10649,181 @@ export class Maze {
             flyer.bob += dt;
             flyer.object.position.y += Math.sin(flyer.bob * 1.6) * dt * 1.2;
             flyer.tail.forEach((bow, n) => { bow.position.x = Math.sin(flyer.bob * 3 + n * 0.8) * 0.25 * n; });
+        }
+    }
+
+    // ---- The Cobweb Block ride (Toy Workshop World, Level 164 on) ----
+
+    // Run the Cobweb Block. It waits COBWEB_WAIT at one edge, slides to the
+    // other at PLATFORM_SPEED, waits, slides back, and so on, whether or
+    // not you're on it. Whoever's middle is on it is carried along with it;
+    // you can still walk about on it, and walk off it (into the hole, or the
+    // cobweb behind it, unless it's at an edge). Returns 'depart' (it sets
+    // off with you on), 'arrive' (it stops with you on) or null.
+    updateCobwebBlock(p, dt, position) {
+        p.clock = (p.clock ?? 0) + dt;
+        p.time += dt;
+        let event = null;
+        const on = this.onCobwebBlock(p, position);
+        if (p.phase === 'rest') {
+            if (p.time >= COBWEB_WAIT) {
+                Object.assign(p, { phase: 'cross', time: 0, target: p.at === p.low ? p.high : p.low });
+                if (on) event = 'depart';
+                p.carrying = on;
+            }
+        } else {
+            const before = p.at;
+            const step = p.speed * dt;
+            p.at = p.target > p.at ? Math.min(p.target, p.at + step) : Math.max(p.target, p.at - step);
+            if (on && position) {
+                if (p.alongX) position.x += p.at - before;
+                else position.z += p.at - before;
+            }
+            p.carrying = on;
+            if (p.at === p.target) {
+                Object.assign(p, { phase: 'rest', time: 0 });
+                if (on) event = 'arrive';
+            }
+        }
+        this.showPlatform(p);
+        return event;
+    }
+
+    // Is this point (your middle) on top of the block?
+    onCobwebBlock(p, point) {
+        if (!point) return false;
+        const { along, across, width } = this.gapCoords(point, p);
+        return across >= 0 && across < width && along >= p.at && along <= p.at + PLATFORM_LENGTH;
+    }
+
+    // Is this point (your middle) in the cobweb: over the hole, between the
+    // start side's edge and the back of the block?
+    inCobweb(point) {
+        const p = this.gapAt(point);
+        if (!p?.cobweb) return false;
+        const { along } = this.gapCoords(point, p);
+        return p.startAt === p.low ? along < p.at : along > p.at + PLATFORM_LENGTH;
+    }
+
+    // The hole in the attic floor: dark old boards going down a long way, and
+    // far below, a warmly lit room with shelves of toys where a person in
+    // blue (the "manager") walks about checking them
+    createAtticHole(p) {
+        const g = p.gap;
+        const sx = g.maxX - g.minX;
+        const sz = g.maxZ - g.minZ;
+        const cx = (g.minX + g.maxX) / 2;
+        const cz = (g.minZ + g.maxZ) / 2;
+        const shaftMap = farmBoardTexture(128, 512, 211);
+        shaftMap.repeat.set(2, 3);
+        const shaft = new THREE.Mesh(new THREE.BoxGeometry(sx, COBWEB_HOLE_DEPTH, sz), new THREE.MeshStandardMaterial({ map: shaftMap, color: 0x3a2818, roughness: 1, side: THREE.BackSide }));
+        shaft.position.set(cx, -COBWEB_HOLE_DEPTH / 2 - 0.2, cz);
+        this.root.add(shaft);
+        // The room's floor far below, lit warm (it glows a little, so you can see it)
+        const below = new THREE.Group();
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(sx, sz), new THREE.MeshBasicMaterial({ color: 0xb08850 }));
+        floor.rotation.x = -Math.PI / 2;
+        below.add(floor);
+        let r = 1641;
+        const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+        const toyColors = [0xd83a2a, 0x3a7ad8, 0xe8c040, 0x4aa84a, 0xe8e0d0];
+        for (let k = 0; k < 10; k++) {
+            const toy = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), new THREE.MeshBasicMaterial({ color: toyColors[k % toyColors.length] }));
+            toy.position.set((random() - 0.5) * (sx - 0.6), 0.15, (random() - 0.5) * (sz - 0.6));
+            toy.rotation.y = random() * 3;
+            below.add(toy);
+        }
+        // The manager: a person in a blue coat with a clipboard
+        const manager = new THREE.Group();
+        const blue = new THREE.MeshBasicMaterial({ color: 0x2a50b8 });
+        const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.0, 12), blue);
+        coat.position.y = 0.75;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), new THREE.MeshBasicMaterial({ color: 0xe0b890 }));
+        head.position.y = 1.42;
+        const hair = new THREE.Mesh(new THREE.SphereGeometry(0.175, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3a2414 }));
+        hair.position.y = 1.45;
+        const legs = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.16), new THREE.MeshBasicMaterial({ color: 0x1a2440 }));
+        legs.position.y = 0.15;
+        const board = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 0.03), new THREE.MeshBasicMaterial({ color: 0xf4f0e4 }));
+        board.position.set(0.18, 0.95, 0.22);
+        board.rotation.x = -0.6;
+        manager.add(coat, head, hair, legs, board);
+        below.add(manager);
+        below.position.set(cx, -COBWEB_HOLE_DEPTH, cz);
+        this.root.add(below);
+        p.manager = manager;
+        p.managerRoom = { sx, sz };
+    }
+
+    // The block: a big, solid, old wooden toy block that fills the hole's
+    // width, painted a faded color with a letter on each side so faded you
+    // can barely see it; its top is level with the floor. Behind it, the
+    // cobweb (with a teeny tiny spider in it) is built here and stretched in
+    // showCobweb.
+    createCobwebBlock(p) {
+        const across = (p.alongX ? p.gap.maxZ - p.gap.minZ : p.gap.maxX - p.gap.minX) - 0.08;
+        const along = PLATFORM_LENGTH - 0.04;
+        const tall = 1.6;
+        const face = cobwebBlockTexture();
+        const material = new THREE.MeshStandardMaterial({ map: face, color: 0xc8b8a0, roughness: 0.85 });
+        const block = new THREE.Mesh(new THREE.BoxGeometry(p.alongX ? along : across, tall, p.alongX ? across : along), material);
+        block.position.y = -tall / 2 + 0.03;
+        block.receiveShadow = true;
+        const object = new THREE.Group();
+        object.add(block);
+        this.root.add(object);
+        p.object = object;
+        // The cobweb: a sagging sheet of threads over the hole behind the block
+        const web = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: cobwebSheetTexture(), transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+        web.rotation.x = -Math.PI / 2;
+        this.root.add(web);
+        // The teeny tiny spider sitting in it
+        const spider = new THREE.Group();
+        const black = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.4 });
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), black);
+        body.scale.set(1, 0.7, 1.3);
+        spider.add(body);
+        for (let k = 0; k < 8; k++) {
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.12, 4), black);
+            const a = ((k % 4) - 1.5) * 0.45;
+            const side = k < 4 ? 1 : -1;
+            leg.position.set(side * 0.05, -0.01, a * 0.08);
+            leg.rotation.set(0, 0, side * 1.2);
+            spider.add(leg);
+        }
+        this.root.add(spider);
+        p.web = web;
+        p.spider = spider;
+    }
+
+    // Stretch the cobweb from the start side's edge to the back of the
+    // block (none in front of it), sitting the spider in its middle, and
+    // walk the manager slowly about the room below
+    showCobweb(p) {
+        const g = p.gap;
+        const width = p.alongX ? g.maxZ - g.minZ : g.maxX - g.minX;
+        const from = p.startAt === p.low ? 0 : p.span;
+        const to = p.startAt === p.low ? p.at : p.at + PLATFORM_LENGTH;
+        const length = Math.abs(to - from);
+        const mid = (from + to) / 2;
+        p.web.visible = length > 0.05;
+        p.spider.visible = length > 0.4;
+        const y = -0.04;
+        if (p.alongX) {
+            p.web.scale.set(Math.max(0.01, length), width - 0.06, 1);
+            p.web.position.set(g.minX + mid, y, (g.minZ + g.maxZ) / 2);
+            p.web.rotation.z = 0;
+            p.spider.position.set(g.minX + mid, y + 0.03, (g.minZ + g.maxZ) / 2 + 0.3);
+        } else {
+            p.web.scale.set(width - 0.06, Math.max(0.01, length), 1);
+            p.web.position.set((g.minX + g.maxX) / 2, y, g.minZ + mid);
+            p.spider.position.set((g.minX + g.maxX) / 2 + 0.3, y + 0.03, g.minZ + mid);
+        }
+        if (p.manager) {
+            const t = (p.clock ?? 0) * 0.35;
+            const { sx, sz } = p.managerRoom;
+            p.manager.position.set(Math.sin(t) * (sx / 2 - 0.6), 0, Math.sin(t * 0.7) * (sz / 2 - 0.6));
+            p.manager.rotation.y = Math.cos(t) > 0 ? Math.PI / 2 : -Math.PI / 2;
         }
     }
 

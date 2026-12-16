@@ -4469,6 +4469,30 @@ const TUNES = {
         ],
         lead: { wave: 'square', level: 0.1, length: 0.18, brightness: 1400 },
     },
+    // Level 164 (the Cobweb Block): mysterious and spooky, slow and
+    // floating, like sliding over a dark hole on a sticky web. B minor at
+    // 72 bpm, a sawtooth-soft lead that hangs on long notes, slides back
+    // and forth between two notes like the block (F#-G, F#-G), then sinks
+    // through a strange C major bar (the hole) and comes back up.
+    toycobweb: {
+        tempo: 72,
+        bars: [[47, 'min'], [43, 'maj'], [47, 'min'], [36, 'maj'], [40, 'min'], [43, 'maj'], [42, 'maj'], [47, 'min']],
+        bass: [0, null, null, null, null, null, 7, null],
+        bassLength: 0.6,
+        stabs: [4],
+        stabLevel: 0.025,
+        melody: [
+            78, null, null, null, 79, null, null, null,
+            78, null, null, null, 79, null, 74, null,
+            71, null, null, null, 73, null, 74, null,
+            72, null, null, null, 67, null, 64, null,
+            76, null, null, null, 79, null, 76, null,
+            74, null, 71, null, 67, null, null, null,
+            73, null, 78, null, 76, null, 73, null,
+            71, null, null, null, null, null, null, null,
+        ],
+        lead: { wave: 'sawtooth', level: 0.08, length: 0.6, brightness: 900 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {

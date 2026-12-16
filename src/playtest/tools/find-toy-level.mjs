@@ -5,6 +5,7 @@
 //   SEEDS=40 node tools/find-toy-level.mjs level161 44 1610000   # the first creaky floorboard: one floorboard on the path
 //   SEEDS=40 node tools/find-toy-level.mjs level162 46 1620000   # the Watching Teddy Bear: one bear's stretch and one floorboard
 //   SEEDS=40 node tools/find-toy-level.mjs level163 46 1630000   # the Jack-in-the-Box: one jack's cell and one bear's stretch
+//   SEEDS=40 node tools/find-toy-level.mjs level164 46 1640000   # the Cobweb Block: one 3-cell hole ('O') and one floorboard
 //
 // Arguments: rule, [dead ends], [first seed]; SEEDS=n sets how many seeds to
 // try. Run many first seeds in parallel.
@@ -36,6 +37,11 @@ const RULES = {
     // The Jack-in-the-Box: exactly one jack's cell ('a', 'i') and one
     // Watching Teddy Bear's stretch ('h', 't'), spaced apart
     level163: { name: 'Level 163', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, teddies: 1, jacks: 1 },
+    // The Cobweb Block: exactly one hole in the attic floor ('O' blocks,
+    // Level 17's platform gap) 3 corridor cells long across a straight
+    // stretch of the path, crossed on the Cobweb Block, and one creaky
+    // floorboard, spaced apart
+    level164: { name: 'Level 164', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, platforms: 1, platformCells: 3, floorboards: 1 },
     level162: { name: 'Level 162', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, teddies: 1, floorboards: 1 },
 };
 const rule = RULES[process.argv[2]];
