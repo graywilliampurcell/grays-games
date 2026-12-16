@@ -312,8 +312,9 @@ if (!ONLY || ONLY === 'door') {
         return { escaped: s.escaped, calls, ev: [...new Set(g.events.map((e) => e.type))], title: document.getElementById('finish-title').textContent,
             note: vis('finish-note') ? document.getElementById('finish-note').textContent : null, items };
     });
-    check('finale: walk into the barn doorway, confetti, extra-long cheer, You beat Farm World! + More levels coming soon!, Quit only',
-        fin.escaped && fin.ev.some((e) => e.startsWith('confetti')) && fin.calls.some((c) => c?.long) && fin.title === 'You beat Farm World!' && fin.note === 'More levels coming soon!' && fin.items.length === 1 && /Quit/.test(fin.items[0]), fin);
+    // Since Level 161 (Toy Workshop World): Start Toy Workshop World above Quit, no "More levels coming soon!"
+    check('finale: walk into the barn doorway, confetti, extra-long cheer, You beat Farm World!, Start Toy Workshop World above Quit',
+        fin.escaped && fin.ev.some((e) => e.startsWith('confetti')) && fin.calls.some((c) => c?.long) && fin.title === 'You beat Farm World!' && fin.note === null && fin.items.length === 2 && fin.items[0] === 'Start Toy Workshop World' && /Quit/.test(fin.items[1]), fin);
     await page.waitForTimeout(1500);
     await shot('finale');
 }

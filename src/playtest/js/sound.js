@@ -4394,6 +4394,33 @@ const TUNES = {
         ],
         lead: { wave: 'square', level: 0.13, length: 0.17, brightness: 1600 },
     },
+    // Level 161 (the first creaky floorboard, Toy Workshop World):
+    // mysterious and spooky, like an old music box left playing in a dark
+    // attic. D minor at 84 bpm, a soft ringing sine lead high up: it
+    // starts D-F-A and slips down to a strange G#, wanders through B flat
+    // and G minor to an A major bar, climbs to a high D and a C#, falls
+    // down a ghostly E flat major chord and ends alone on a low D. Soft
+    // ticks on the off-beats, like the attic's clock.
+    toywelcome: {
+        tempo: 84,
+        bars: [[38, 'min'], [34, 'maj'], [43, 'min'], [33, 'maj'], [38, 'min'], [39, 'maj'], [33, 'maj'], [38, 'min']],
+        bass: [0, null, null, null, 7, null, null, null],
+        bassLength: 0.5,
+        stabs: [4],
+        stabLevel: 0.03,
+        melody: [
+            74, null, 77, null, 81, null, 80, null,
+            77, null, null, 74, 70, null, null, null,
+            79, null, 82, null, 81, 79, 77, null,
+            76, null, 73, null, 76, null, null, null,
+            74, null, 77, 81, 86, null, 85, null,
+            82, null, 79, null, 75, null, 70, null,
+            73, null, 76, null, 79, null, 76, null,
+            74, null, null, null, 62, null, null, null,
+        ],
+        lead: { wave: 'sine', level: 0.24, length: 0.5, brightness: 3000 },
+        ticks: true,
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {
@@ -6002,6 +6029,78 @@ export class Sound {
         o.connect(og).connect(this.sfxBus);
         o.start(t + length - 0.06);
         o.stop(t + length + 0.32);
+    }
+
+    // A creaky floorboard breaking (Level 161 on): a long, slow
+    // "creeeak…" of old wood bending, then a sharp crack and a dull thud
+    floorCreak() {
+        if (!this.settings.sfx || !this.ctx) return;
+        this.onEvent('floorCreak');
+        const t = this.ctx.currentTime + 0.01;
+        const length = 0.85;
+        const o = this.ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(170, t);
+        o.frequency.linearRampToValueAtTime(250, t + length * 0.45);
+        o.frequency.linearRampToValueAtTime(150, t + length);
+        const wobble = this.ctx.createOscillator();
+        wobble.frequency.value = 19;
+        const depth = this.ctx.createGain();
+        depth.gain.value = 16;
+        wobble.connect(depth).connect(o.frequency);
+        const f = this.ctx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = 620;
+        f.Q.value = 2.5;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.3, t + 0.15);
+        g.gain.setValueAtTime(0.3, t + length * 0.75);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+        o.connect(f).connect(g).connect(this.sfxBus);
+        o.start(t);
+        o.stop(t + length + 0.02);
+        wobble.start(t);
+        wobble.stop(t + length + 0.02);
+        // The crack: a short sharp burst of noise
+        const at = t + length - 0.05;
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 1800;
+        const cg = this.ctx.createGain();
+        cg.gain.setValueAtTime(0.0001, at);
+        cg.gain.exponentialRampToValueAtTime(0.45, at + 0.005);
+        cg.gain.exponentialRampToValueAtTime(0.0001, at + 0.12);
+        this.noiseSource(at, 0.15).connect(hp).connect(cg).connect(this.sfxBus);
+        // The thud of falling through
+        const thud = this.ctx.createOscillator();
+        thud.type = 'sine';
+        thud.frequency.setValueAtTime(120, at + 0.05);
+        thud.frequency.exponentialRampToValueAtTime(50, at + 0.35);
+        const tg = this.ctx.createGain();
+        tg.gain.setValueAtTime(0.0001, at + 0.05);
+        tg.gain.exponentialRampToValueAtTime(0.4, at + 0.07);
+        tg.gain.exponentialRampToValueAtTime(0.0001, at + 0.4);
+        thud.connect(tg).connect(this.sfxBus);
+        thud.start(at + 0.05);
+        thud.stop(at + 0.42);
+    }
+
+    // The attic's clock ticking quietly somewhere (Toy Workshop World):
+    // a soft wooden "tick", then a slightly lower "tock"
+    clockTick(tock = false) {
+        if (!this.settings.sfx || !this.ctx) return;
+        this.onEvent('clockTick');
+        const t = this.ctx.currentTime + 0.01;
+        const f = this.ctx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = tock ? 1900 : 2600;
+        f.Q.value = 6;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.09, t + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+        this.noiseSource(t, 0.08).connect(f).connect(g).connect(this.sfxBus);
     }
 
     clonk() {

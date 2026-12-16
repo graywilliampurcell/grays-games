@@ -56,6 +56,13 @@ const BOUNCE_HEIGHT = 2.5;
 let wasOnMarshmallow = null;
 // Farm World mud: were you in a mud puddle last frame, and time to the next squelch
 let wasInMud = false;
+// The soft light everywhere (Toy Workshop World tints it moonlit blue)
+let ambientLight;
+// Toy Workshop World (Level 161 on): a clock ticking quietly somewhere in
+// the attic, once a second ("tick", "tock") while you play
+const CLOCK_TICK_TIME = 1.0;
+let clockTime = 0;
+let clockTock = false;
 let mudStep = 0;
 const MUD_STEP_TIME = 0.5;
 function updateMudSquish(inMud, deltaTime) {
@@ -226,7 +233,7 @@ function init() {
     document.body.appendChild(renderer.domElement);
 
     // Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
     scene.add(ambientLight);
 
     // Touch screens (iPad) get the on-screen controls; computers get the keys
@@ -389,6 +396,11 @@ function loadLevel(level, index) {
     const cz = maze.depth / 2;
     sun.position.set(cx + 20, 60, cz + 30);
     sun.target.position.set(cx, 0, cz);
+    // Toy Workshop World: soft blue moonlight instead of sunshine
+    sun.color.set(maze.theme.toy ? 0xb4c8ff : 0xffffff);
+    sun.intensity = maze.theme.toy ? 0.7 : 0.8;
+    ambientLight.color.set(maze.theme.toy ? 0xa4b2e0 : 0xffffff);
+    ambientLight.intensity = maze.theme.toy ? 0.5 : 0.6;
     const shadowSize = Math.max(maze.width, maze.depth) * 0.75;
     Object.assign(sun.shadow.camera, { left: -shadowSize, right: shadowSize, top: shadowSize, bottom: -shadowSize });
     sun.shadow.camera.updateProjectionMatrix();
@@ -849,6 +861,28 @@ function step(deltaTime) {
             testHooks?.emit('thinIce');
             sound.ouch();
             showMessage('Ouch! The thin ice broke. Back to the start.');
+        }
+    }
+    // Creaky floorboards (Toy Workshop World, Level 161 on): step onto one
+    // and it creaks and breaks, and you fall through, back to the start
+    if (maze.floorboards?.length) {
+        for (const { event } of maze.updateFloorboards(escaped ? null : player.position)) {
+            if (event !== 'break') continue;
+            sound.floorCreak();
+            backToStart();
+            testHooks?.emit('spike', { what: 'floorboard' });
+            testHooks?.emit('floorboard');
+            sound.ouch();
+            showMessage('Ouch! The floorboard broke. Back to the start.');
+        }
+    }
+    // The attic's clock, ticking quietly somewhere (Toy Workshop World)
+    if (maze.theme.toy && !escaped) {
+        clockTime += deltaTime;
+        if (clockTime >= CLOCK_TICK_TIME) {
+            clockTime -= CLOCK_TICK_TIME;
+            clockTock = !clockTock;
+            sound.clockTick(clockTock);
         }
     }
     // Bright fireflies (Mushroom Forest World, Level 144 on)

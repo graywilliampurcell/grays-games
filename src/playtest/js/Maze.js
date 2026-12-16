@@ -2552,6 +2552,139 @@ function strawTexture(size, seed) {
 const BARN_RED = 0xb8342a;
 const FENCE_BROWN = 0xa57a4c;
 
+// Toy Workshop World (Level 161 on): an old, dusty attic workshop high up in
+// a house. The walls are old wooden boards (farmBoardTexture tinted two old
+// browns), the floor is dusty wooden floorboards.
+const ATTIC_BOARD = 0x765a40;
+const ATTIC_BOARD_DARK = 0x634a32;
+// A creaky floorboard reaches from its side wall this far past its 'w'
+// blocks: to the middle of the corridor, about half the corridor's width
+const FLOORBOARD_REACH = 0.5;
+
+// The attic floor: Pirate Ship World's planks, with dust over them (pale
+// gray specks and soft dusty patches)
+function atticFloorTexture(size, seed) {
+    const texture = deckTexture(size, seed);
+    const g = texture.image.getContext('2d');
+    let r = seed + 7;
+    const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    for (let k = 0; k < 14; k++) {
+        const x = random() * size;
+        const y = random() * size;
+        const rad = 10 + random() * 30;
+        const dust = g.createRadialGradient(x, y, 0, x, y, rad);
+        dust.addColorStop(0, 'rgba(200,192,180,0.28)');
+        dust.addColorStop(1, 'rgba(200,192,180,0)');
+        g.fillStyle = dust;
+        g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    for (let k = 0; k < 500; k++) {
+        g.fillStyle = `rgba(215,208,196,${0.15 + random() * 0.25})`;
+        g.fillRect(random() * size, random() * size, 1, 1);
+    }
+    texture.needsUpdate = true;
+    return texture;
+}
+
+// A creaky floorboard (Level 161 on): three old planks running along the
+// corridor, a little darker than the floor round them, with a big dark
+// crack already split down the middle plank (and little cracks off it), so
+// you can see it before you step on it. The canvas is the board seen from
+// above: across the corridor left to right, along it top to bottom.
+function creakyBoardTexture() {
+    const w = 96;
+    const h = 192;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const g = canvas.getContext('2d');
+    let r = 161;
+    const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    const planks = 3;
+    const pw = w / planks;
+    const woods = ['#5c3b20', '#533419', '#603e22'];
+    for (let p = 0; p < planks; p++) {
+        g.fillStyle = woods[p];
+        g.fillRect(p * pw, 0, pw, h);
+        for (let k = 0; k < 4; k++) {
+            g.strokeStyle = `rgba(30,16,6,${0.25 + random() * 0.2})`;
+            g.lineWidth = 1;
+            const gx = p * pw + 3 + random() * (pw - 6);
+            g.beginPath();
+            for (let y = 0; y <= h; y += 8) g.lineTo(gx + Math.sin(y * 0.06 + k * 2 + p) * 1.2, y);
+            g.stroke();
+        }
+        // The seams between the planks, and a rusty nail at each end
+        g.fillStyle = '#24150a';
+        g.fillRect(p * pw, 0, 2, h);
+        g.fillStyle = '#3a2c22';
+        for (const y of [6, h - 8]) g.fillRect(p * pw + pw / 2 - 1.5, y, 3, 3);
+    }
+    g.fillStyle = '#24150a';
+    g.fillRect(0, 0, w, 2);
+    g.fillRect(0, h - 2, w, 2);
+    // The crack: a jagged black split down most of the middle plank, wider
+    // in the middle, with short cracks branching off it
+    const crack = [];
+    for (let y = 18; y <= h - 18; y += 10) crack.push([w / 2 + (random() - 0.5) * 14, y]);
+    g.strokeStyle = '#080402';
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    for (const [width, from, to] of [[2.5, 0, crack.length], [5, 3, crack.length - 3], [7, 6, crack.length - 6]]) {
+        g.lineWidth = width;
+        g.beginPath();
+        crack.slice(from, to).forEach(([x, y]) => g.lineTo(x, y));
+        g.stroke();
+    }
+    g.lineWidth = 1.5;
+    for (let k = 2; k < crack.length - 2; k += 2) {
+        const [x, y] = crack[k];
+        const side = k % 4 === 0 ? 1 : -1;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + side * (6 + random() * 6), y + 4 + random() * 6);
+        g.lineTo(x + side * (10 + random() * 6), y + 10 + random() * 6);
+        g.stroke();
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    return texture;
+}
+
+// A light cobweb: thin pale threads out from one corner and a few sagging
+// rings between them, on a see-through canvas (the corner is the canvas's
+// top left)
+function cobwebTexture() {
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const g = canvas.getContext('2d');
+    g.strokeStyle = 'rgba(235,235,245,0.75)';
+    g.lineWidth = 1.2;
+    const spokes = 6;
+    for (let s = 0; s <= spokes; s++) {
+        const a = (s / spokes) * (Math.PI / 2);
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.lineTo(Math.cos(a) * size, Math.sin(a) * size);
+        g.stroke();
+    }
+    for (let ring = 1; ring <= 5; ring++) {
+        const d = ring * 20;
+        g.beginPath();
+        for (let s = 0; s <= spokes; s++) {
+            const a = (s / spokes) * (Math.PI / 2);
+            const sag = s > 0 && s < spokes ? 0.9 : 1;
+            const x = Math.cos(a) * d * sag;
+            const y = Math.sin(a) * d * sag;
+            if (s === 0) g.moveTo(x, y);
+            else g.quadraticCurveTo(Math.cos(a - Math.PI / 12 / 1) * d * 0.82, Math.sin(a - Math.PI / 12) * d * 0.82, x, y);
+        }
+        g.stroke();
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    return texture;
+}
+
 // Mushroom Forest World floor: soft green moss, darker and lighter clumps
 // with a few tiny glowing dots
 function mossTexture(size, seed) {
@@ -2963,6 +3096,9 @@ export class Maze {
         const coopBlocks = [];
         // A cornfield ('c' blocks; Farm World, Level 156 on)
         const cornBlocks = [];
+        // A creaky floorboard ('w' blocks along one side wall of a path cell;
+        // Toy Workshop World, Level 161 on)
+        const floorboardBlocks = [];
         for (let x = 0; x < this.width; x++) {
             this.grid[x] = [];
             for (let z = 0; z < this.depth; z++) {
@@ -2990,6 +3126,7 @@ export class Maze {
                 if (ch === 'M') snowmanBlocks.push({ x, z });
                 if (ch === 'P') hallTargets.push(center);
                 if (ch === 'T') thinIceBlocks.push({ x, z });
+                if (ch === 'w') floorboardBlocks.push({ x, z });
                 if (ch === 'B') beltBlocks.push({ x, z });
                 if (ch === 'L') beltLandings.push(center);
                 if (ch === 'A') armBlocks.push({ x, z });
@@ -3108,6 +3245,8 @@ export class Maze {
             t.center = new THREE.Vector3((t.minX + t.maxX) / 2, 0, (t.minZ + t.maxZ) / 2);
             return t;
         });
+        // Each creaky floorboard breaks the moment you step on it (Level 161 on)
+        this.floorboards = groupBlocks(floorboardBlocks).map((blocks) => this.setUpFloorboard(blocks));
         this.snowmen = groupBlocks([...hallBlocks, ...snowmanBlocks]).map((blocks, index) => this.setUpSnowman(blocks, snowmanBlocks, hallTargets, index));
         // Each grumpy goat walks its own hallway, from its west or north end first
         this.goats = groupBlocks(goatBlocks).map((blocks) => {
@@ -3542,6 +3681,7 @@ export class Maze {
             else this.createSnowman(s);
         }
         for (const t of this.thinIce) this.createThinIce(t);
+        for (const b of this.floorboards) this.createFloorboard(b);
         for (const belt of this.belts) this.createBelt(belt);
         for (const belt of this.armBelts) this.createArmBelt(belt);
         for (const door of this.buttonDoors) this.createButtonDoor(door);
@@ -3595,8 +3735,11 @@ export class Maze {
         const skyland = this.theme.skyland;
         const mushroom = this.theme.mushroom;
         const farm = this.theme.farm;
+        const toy = this.theme.toy;
         let wallMaterial;
-        if (farm) {
+        if (toy) {
+            wallMaterial = new THREE.MeshStandardMaterial({ map: farmBoardTexture(128, 512, 183), roughness: 0.95 });
+        } else if (farm) {
             wallMaterial = new THREE.MeshStandardMaterial({ map: farmBoardTexture(128, 512, 173), roughness: 0.9 });
         } else if (mushroom) {
             const stems = mushroomStemTexture(128, 512, 157);
@@ -3644,6 +3787,8 @@ export class Maze {
                 if (this.grid[x][z] === 1) {
                     matrix.makeTranslation(x + 0.5, this.height / 2, z + 0.5);
                     if (farm) walls.setColorAt(n, new THREE.Color(this.isBarnWall(x, z) ? BARN_RED : FENCE_BROWN));
+                    // Toy Workshop World: old boards in two browns, in patches
+                    if (toy) walls.setColorAt(n, new THREE.Color((Math.floor(x / 8) + Math.floor(z / 8)) % 2 ? ATTIC_BOARD : ATTIC_BOARD_DARK));
                     walls.setMatrixAt(n++, matrix);
                 }
             }
@@ -3660,7 +3805,11 @@ export class Maze {
 
         // Floor
         let floorMaterial;
-        if (farm) {
+        if (toy) {
+            const map = atticFloorTexture(256, 187);
+            map.repeat.set(this.width / 8, this.depth / 8);
+            floorMaterial = new THREE.MeshStandardMaterial({ map, color: 0xa89c8e, roughness: 0.95 });
+        } else if (farm) {
             const map = grassTexture(256, 179);
             map.repeat.set(this.width / 8, this.depth / 8);
             floorMaterial = new THREE.MeshStandardMaterial({ map, roughness: 1 });
@@ -3742,9 +3891,9 @@ export class Maze {
             }
             const geometry = new THREE.ExtrudeGeometry(outline, { depth: 0.2, bevelEnabled: false });
             geometry.rotateX(Math.PI / 2);
-            floorMaterial.map?.repeat.set(factory ? 0.25 : dino || pirate || skyland || mushroom || farm ? 0.125 : 0.5, factory ? 0.25 : dino || pirate || skyland || mushroom || farm ? 0.125 : 0.5);
+            floorMaterial.map?.repeat.set(factory ? 0.25 : dino || pirate || skyland || mushroom || farm || toy ? 0.125 : 0.5, factory ? 0.25 : dino || pirate || skyland || mushroom || farm || toy ? 0.125 : 0.5);
             // The gap's edges (the floor's cut sides) are dark, so they don't look like a ledge
-            floor = new THREE.Mesh(geometry, [floorMaterial, new THREE.MeshBasicMaterial({ color: jungle ? 0x3b2414 : moon ? 0x4a4a4f : underwater ? 0x6b5a3e : sweets ? 0x2b160c : volcano ? 0x2a0a04 : ice ? 0x9fe6ff : factory ? 0x2a2c30 : desert ? 0x8a6428 : dino ? 0x4a3420 : pirate ? 0x3a2210 : skyland ? 0x5a3d22 : mushroom ? 0x2a1e2a : farm ? 0x5a3d22 : 0x0b0e18 })]);
+            floor = new THREE.Mesh(geometry, [floorMaterial, new THREE.MeshBasicMaterial({ color: jungle ? 0x3b2414 : moon ? 0x4a4a4f : underwater ? 0x6b5a3e : sweets ? 0x2b160c : volcano ? 0x2a0a04 : ice ? 0x9fe6ff : factory ? 0x2a2c30 : desert ? 0x8a6428 : dino ? 0x4a3420 : pirate ? 0x3a2210 : skyland ? 0x5a3d22 : mushroom ? 0x2a1e2a : farm ? 0x5a3d22 : toy ? 0x1a120a : 0x0b0e18 })]);
         } else {
             const floorGeometry = new THREE.BoxGeometry(this.width, 0.2, this.depth);
             floor = new THREE.Mesh(floorGeometry, floorMaterial);
@@ -3772,6 +3921,7 @@ export class Maze {
             this.addFarmPaths();
             this.addFarmSky();
         }
+        if (toy) this.addAttic();
         if (factory) {
             this.addMachineHall();
             this.addFactorySteam(count);
@@ -5389,6 +5539,7 @@ export class Maze {
 
     // The ordinary exit door's frame, panel, windows and knob
     addDoorPanel(door) {
+        if (this.theme.toy && !this.golden) return this.addAtticDoor(door);
         const doorWidth = 1.4;
         const doorHeight = 2.4;
 
@@ -5430,6 +5581,41 @@ export class Maze {
         );
         knob.position.set(0.5, 1.1, 0.2);
         door.add(knob);
+    }
+
+    // Toy Workshop World's exit (Level 161 on): a small, old wooden attic
+    // door, lower and narrower than the usual one, of rough vertical planks
+    // with a cross brace, black iron hinges and a ring handle, no windows
+    addAtticDoor(door) {
+        const doorWidth = 1.2;
+        const doorHeight = 2.05;
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(doorWidth + 0.26, doorHeight + 0.13, 0.1), new THREE.MeshStandardMaterial({ color: 0x2e1c0c, roughness: 1 }));
+        frame.position.set(0, (doorHeight + 0.13) / 2, 0.02);
+        door.add(frame);
+        const planks = farmBoardTexture(128, 512, 197);
+        planks.repeat.set(1, 0.5);
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(doorWidth, doorHeight, 0.12), new THREE.MeshStandardMaterial({ map: planks, color: 0x8a5a30, roughness: 0.95 }));
+        panel.position.set(0, doorHeight / 2, 0.06);
+        door.add(panel);
+        const brace = new THREE.MeshStandardMaterial({ color: 0x6a4220, roughness: 0.95 });
+        for (const y of [0.35, doorHeight - 0.35]) {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(doorWidth - 0.1, 0.14, 0.05), brace);
+            rail.position.set(0, y, 0.14);
+            door.add(rail);
+        }
+        const diagonal = new THREE.Mesh(new THREE.BoxGeometry(0.14, Math.hypot(doorWidth - 0.2, doorHeight - 0.7), 0.05), brace);
+        diagonal.rotation.z = Math.atan2(doorWidth - 0.2, doorHeight - 0.7);
+        diagonal.position.set(0, doorHeight / 2, 0.14);
+        door.add(diagonal);
+        const iron = new THREE.MeshStandardMaterial({ color: 0x1c1c1c, roughness: 0.6, metalness: 0.5 });
+        for (const y of [0.35, doorHeight - 0.35]) {
+            const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.03), iron);
+            hinge.position.set(-doorWidth / 2 + 0.22, y, 0.18);
+            door.add(hinge);
+        }
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.014, 8, 16), iron);
+        ring.position.set(doorWidth / 2 - 0.2, 1.0, 0.19);
+        door.add(ring);
     }
 
     // A small cluster of metal spikes on the floor, its plate `radius` across from the middle
@@ -7422,6 +7608,7 @@ export class Maze {
     resetPlatform() {
         this.resetSnowmen();
         this.resetThinIce();
+        this.resetFloorboards();
         for (const p of this.platforms) {
             // The plank never moves; the rainbow keeps its cycle
             if (p.plank || p.rainbow) continue;
@@ -10343,6 +10530,372 @@ export class Maze {
             flyer.bob += dt;
             flyer.object.position.y += Math.sin(flyer.bob * 1.6) * dt * 1.2;
             flyer.tail.forEach((bow, n) => { bow.position.x = Math.sin(flyer.bob * 3 + n * 0.8) * 0.25 * n; });
+        }
+    }
+
+    // ---- Toy Workshop World (Levels 161-170) ----
+
+    // A creaky floorboard's patch ('w' blocks: the three blocks along one
+    // side wall of a straight path cell). The board reaches from that wall
+    // to the middle of the corridor, about half its width; the other half
+    // is safe, normal floor.
+    setUpFloorboard(blocks) {
+        const xs = blocks.map((b) => b.x);
+        const zs = blocks.map((b) => b.z);
+        const b = { minX: Math.min(...xs), maxX: Math.max(...xs) + 1, minZ: Math.min(...zs), maxZ: Math.max(...zs) + 1, broken: false };
+        b.alongX = b.maxX - b.minX > b.maxZ - b.minZ;
+        if (b.alongX) {
+            if (this.grid[b.minX][b.minZ - 1] === 1) b.maxZ += FLOORBOARD_REACH;
+            else b.minZ -= FLOORBOARD_REACH;
+        } else if (this.grid[b.minX - 1][b.minZ] === 1) {
+            b.maxX += FLOORBOARD_REACH;
+        } else {
+            b.minX -= FLOORBOARD_REACH;
+        }
+        b.center = new THREE.Vector3((b.minX + b.maxX) / 2, 0, (b.minZ + b.maxZ) / 2);
+        return b;
+    }
+
+    // Is the player's position (not just the edge of them) on this board?
+    onFloorboard(b, point) {
+        return point.x > b.minX && point.x < b.maxX && point.z > b.minZ && point.z < b.maxZ;
+    }
+
+    // Say which boards the player's position just went onto: they break
+    // ([{ board, event: 'break' }])
+    updateFloorboards(point) {
+        const events = [];
+        for (const b of this.floorboards) {
+            if (b.broken || !point || !this.onFloorboard(b, point)) continue;
+            b.broken = true;
+            this.showFloorboard(b);
+            events.push({ board: b, event: 'break' });
+        }
+        return events;
+    }
+
+    // Back to the start: every board whole again
+    resetFloorboards() {
+        for (const b of this.floorboards ?? []) {
+            b.broken = false;
+            this.showFloorboard(b);
+        }
+    }
+
+    // The board: three darker planks with a crack already in them, a touch
+    // above the floor; under it, a black hole (shown only once it breaks)
+    createFloorboard(b) {
+        const across = b.alongX ? b.maxZ - b.minZ : b.maxX - b.minX;
+        const along = b.alongX ? b.maxX - b.minX : b.maxZ - b.minZ;
+        const board = new THREE.Mesh(
+            new THREE.BoxGeometry(across - 0.02, 0.025, along - 0.02),
+            new THREE.MeshStandardMaterial({ map: creakyBoardTexture(), roughness: 0.95 }),
+        );
+        board.position.set(b.center.x, 0.0125, b.center.z);
+        if (b.alongX) board.rotation.y = Math.PI / 2;
+        board.receiveShadow = true;
+        const hole = new THREE.Mesh(new THREE.PlaneGeometry(across - 0.1, along - 0.1), new THREE.MeshBasicMaterial({ color: 0x050302 }));
+        hole.rotation.x = -Math.PI / 2;
+        if (b.alongX) hole.rotation.z = Math.PI / 2;
+        hole.position.set(b.center.x, 0.006, b.center.z);
+        hole.visible = false;
+        this.root.add(board, hole);
+        b.board = board;
+        b.hole = hole;
+    }
+
+    showFloorboard(b) {
+        if (!b.board) return;
+        b.board.visible = !b.broken;
+        b.hole.visible = b.broken;
+    }
+
+    // The attic all round and overhead: a high pointed roof of dark old
+    // boards on big slanted beams, closed at both ends, with a round window
+    // in one end letting in the moonlight; shelves of forgotten toys on the
+    // walls, a few old toys lying on the floor and a few light cobwebs (all
+    // just to look at: nothing to bump into, nothing that changes the game)
+    addAttic() {
+        const W = this.width;
+        const D = this.depth;
+        const cz = D / 2;
+        const eave = this.height;
+        const rise = cz * 0.62;
+        const ridge = eave + rise;
+        const slope = Math.atan2(rise, cz);
+        const length = Math.hypot(rise, cz);
+        // The roof boards (seen from underneath)
+        const roofMap = farmBoardTexture(128, 512, 191);
+        roofMap.repeat.set(W / 3, length / 6);
+        const roofMaterial = new THREE.MeshStandardMaterial({ map: roofMap, color: 0x4a3626, roughness: 1, side: THREE.DoubleSide });
+        for (const side of [-1, 1]) {
+            const roof = new THREE.Mesh(new THREE.BoxGeometry(W + 0.4, 0.2, length + 0.4), roofMaterial);
+            roof.rotation.x = side * slope;
+            roof.position.set(W / 2, eave + rise / 2, cz + (side * cz) / 2);
+            this.root.add(roof);
+        }
+        // The two pointed ends of the attic (gables), closing it in
+        const gable = new THREE.Shape([new THREE.Vector2(-0.2, eave - 0.1), new THREE.Vector2(D + 0.2, eave - 0.1), new THREE.Vector2(cz, ridge + 0.2)]);
+        const gableMap = farmBoardTexture(128, 512, 193);
+        gableMap.repeat.set(0.25, 0.25);
+        const gableMaterial = new THREE.MeshStandardMaterial({ map: gableMap, color: 0x4a3626, roughness: 1, side: THREE.DoubleSide });
+        for (const x of [-0.05, W + 0.05]) {
+            const end = new THREE.Mesh(new THREE.ShapeGeometry(gable), gableMaterial);
+            end.rotation.y = -Math.PI / 2;
+            end.position.x = x;
+            this.root.add(end);
+        }
+        // Big wooden beams: rafters up each slope every 4 blocks, a ridge
+        // beam along the top and a cross beam every 8 blocks
+        const beam = new THREE.MeshStandardMaterial({ color: 0x5a4028, roughness: 0.95 });
+        const rafterCount = Math.floor(W / 4) + 1;
+        const rafters = new THREE.InstancedMesh(new THREE.BoxGeometry(0.35, 0.4, length), beam, rafterCount * 2);
+        const matrix = new THREE.Matrix4();
+        const turn = new THREE.Quaternion();
+        let n = 0;
+        for (let k = 0; k < rafterCount; k++) {
+            const x = Math.min(W - 0.3, 0.3 + k * 4);
+            for (const side of [-1, 1]) {
+                turn.setFromEuler(new THREE.Euler(side * slope, 0, 0));
+                matrix.compose(new THREE.Vector3(x, eave + rise / 2 - 0.3, cz + (side * cz) / 2), turn, new THREE.Vector3(1, 1, 1));
+                rafters.setMatrixAt(n++, matrix);
+            }
+        }
+        this.root.add(rafters);
+        const ridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(W, 0.5, 0.5), beam);
+        ridgeBeam.position.set(W / 2, ridge - 0.5, cz);
+        this.root.add(ridgeBeam);
+        const tieY = eave + rise * 0.55;
+        const tieHalf = cz * 0.45;
+        const ties = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.35, tieHalf * 2), beam, Math.floor(W / 8) + 1);
+        let t = 0;
+        for (let x = 0.3; x < W; x += 8) {
+            matrix.makeTranslation(x, tieY, cz);
+            ties.setMatrixAt(t++, matrix);
+        }
+        ties.count = t;
+        this.root.add(ties);
+        // The round attic window high in the east end: pale moonlit glass
+        // behind a dark wooden frame and cross bars
+        const windowGroup = new THREE.Group();
+        const glass = new THREE.Mesh(new THREE.CircleGeometry(3, 40), new THREE.MeshBasicMaterial({ color: 0xc8dcff, fog: false }));
+        const frame = new THREE.Mesh(new THREE.TorusGeometry(3, 0.3, 10, 40), beam);
+        windowGroup.add(glass, frame);
+        for (const angle of [0, Math.PI / 2]) {
+            const bar = new THREE.Mesh(new THREE.BoxGeometry(6, 0.22, 0.15), beam);
+            bar.rotation.z = angle;
+            bar.position.z = 0.05;
+            windowGroup.add(bar);
+        }
+        windowGroup.rotation.y = -Math.PI / 2;
+        windowGroup.position.set(W - 0.1, eave + rise * 0.45, cz);
+        this.root.add(windowGroup);
+        // Its soft blue moonlight shining in, down across the attic
+        const moonlight = new THREE.PointLight(0x9fb8ff, 0.5, 0, 0);
+        moonlight.position.set(W - 3, eave + rise * 0.45, cz);
+        this.root.add(moonlight);
+        this.addToyShelves();
+        this.addFloorToys();
+        this.addCobwebs();
+    }
+
+    // The wall faces that look into a corridor: [{ x, z, nx, nz }] (the wall
+    // block's middle and which way its face points), in a fixed order
+    atticWallFaces() {
+        const faces = [];
+        for (let x = 1; x < this.width - 1; x++) {
+            for (let z = 1; z < this.depth - 1; z++) {
+                if (this.grid[x][z] !== 1) continue;
+                for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                    if (this.grid[x + nx]?.[z + nz] !== 0) continue;
+                    // Only the middle of a wall's run (walls run in rows of 3 blocks between posts)
+                    if ((nx !== 0 ? z : x) % 4 !== 2) continue;
+                    faces.push({ x, z, nx, nz });
+                }
+            }
+        }
+        return faces;
+    }
+
+    // Shelves of forgotten toys on the walls, well above your head: teddy
+    // bears, rocking horses, wind-up toys and jack-in-the-boxes
+    addToyShelves() {
+        let r = 1613;
+        const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+        const faces = this.atticWallFaces().filter(() => random() < 0.3);
+        const wood = new THREE.MeshStandardMaterial({ color: 0x6a4a2c, roughness: 0.95 });
+        const shelfGeometry = new THREE.BoxGeometry(2.2, 0.08, 0.32);
+        const bracketGeometry = new THREE.BoxGeometry(0.08, 0.3, 0.28);
+        for (const f of faces) {
+            const shelf = new THREE.Group();
+            const board = new THREE.Mesh(shelfGeometry, wood);
+            board.position.set(0, 0, 0.16);
+            shelf.add(board);
+            for (const bx of [-0.9, 0.9]) {
+                const bracket = new THREE.Mesh(bracketGeometry, wood);
+                bracket.position.set(bx, -0.18, 0.14);
+                shelf.add(bracket);
+            }
+            const kinds = ['teddy', 'horse', 'windup', 'jack'];
+            const count = 2 + Math.floor(random() * 2);
+            for (let k = 0; k < count; k++) {
+                const toy = this.makeShelfToy(kinds[Math.floor(random() * kinds.length)], random);
+                toy.position.set(-0.7 + (k * 1.4) / Math.max(1, count - 1), 0.04, 0.17);
+                toy.rotation.y = (random() - 0.5) * 0.6;
+                shelf.add(toy);
+            }
+            // On the wall's face, facing into the corridor
+            shelf.position.set(f.x + 0.5 + f.nx * 0.5, 2.35, f.z + 0.5 + f.nz * 0.5);
+            shelf.rotation.y = Math.atan2(f.nx, f.nz);
+            this.root.add(shelf);
+        }
+    }
+
+    // One forgotten toy, standing on a shelf (its feet at y = 0, facing +z)
+    makeShelfToy(kind, random) {
+        const toy = new THREE.Group();
+        const m = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...extra });
+        const ball = (radius, material, x, y, z) => {
+            const s = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 10), material);
+            s.position.set(x, y, z);
+            toy.add(s);
+            return s;
+        };
+        if (kind === 'teddy') {
+            // A worn, dusty teddy bear sitting down
+            const fur = m([0x8a5a32, 0x9a6a3e, 0x7a4e2a][Math.floor(random() * 3)]);
+            const dark = m(0x1a1008);
+            ball(0.17, fur, 0, 0.17, 0);
+            ball(0.13, fur, 0, 0.42, 0.02);
+            for (const s of [-1, 1]) {
+                ball(0.05, fur, s * 0.1, 0.53, 0.01);
+                ball(0.06, fur, s * 0.17, 0.22, 0.06);
+                ball(0.065, fur, s * 0.09, 0.06, 0.14);
+                ball(0.018, dark, s * 0.045, 0.45, 0.13);
+            }
+            ball(0.05, m(0xc49a6a), 0, 0.39, 0.12);
+            ball(0.018, dark, 0, 0.4, 0.17);
+        } else if (kind === 'horse') {
+            // A little painted rocking horse on curved rockers
+            const paint = m(0xe8dcc4);
+            const red = m(0xa83226);
+            const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.14), paint);
+            body.position.set(0, 0.28, 0);
+            const neck = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, 0.1), paint);
+            neck.position.set(0.2, 0.42, 0);
+            neck.rotation.z = -0.4;
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.09), paint);
+            head.position.set(0.3, 0.52, 0);
+            const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.15), red);
+            saddle.position.set(-0.02, 0.37, 0);
+            toy.add(body, neck, head, saddle);
+            for (const s of [-1, 1]) {
+                const rocker = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.015, 6, 20, 1.1), red);
+                rocker.rotation.z = -Math.PI / 2 - 0.55;
+                rocker.position.set(0, 0.42, s * 0.06);
+                toy.add(rocker);
+                for (const lx of [-0.15, 0.15]) {
+                    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.18, 0.035), paint);
+                    leg.position.set(lx, 0.13, s * 0.05);
+                    toy.add(leg);
+                }
+            }
+            toy.rotation.y = Math.PI / 2;
+        } else if (kind === 'windup') {
+            // A tin wind-up robot with a big key in its back
+            const tin = m([0x9aa6b0, 0xb8a04a, 0x8a3a30][Math.floor(random() * 3)], { metalness: 0.5, roughness: 0.5 });
+            const body = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.14), tin);
+            body.position.y = 0.19;
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 0.11), tin);
+            head.position.y = 0.36;
+            toy.add(body, head);
+            for (const s of [-1, 1]) {
+                const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.06), tin);
+                leg.position.set(s * 0.05, 0.04, 0);
+                toy.add(leg);
+                ball(0.015, m(0x101010), s * 0.03, 0.37, 0.056);
+            }
+            const key = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 6, 12), m(0xc8a040, { metalness: 0.6, roughness: 0.4 }));
+            key.position.set(0, 0.22, -0.1);
+            toy.add(key);
+        } else {
+            // A closed jack-in-the-box with its crank on the side
+            const box = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), m([0x3a6aa8, 0xa83a3a, 0x4a8a4a][Math.floor(random() * 3)]));
+            box.position.y = 0.12;
+            const lid = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.03, 0.26), m(0xd8b040));
+            lid.position.y = 0.255;
+            const crank = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.02), m(0xc8a040, { metalness: 0.6, roughness: 0.4 }));
+            crank.position.set(0.15, 0.12, 0);
+            toy.add(box, lid, crank);
+        }
+        return toy;
+    }
+
+    // A few old toys lying about on the floor, against the walls (just to
+    // look at: you walk right through them)
+    addFloorToys() {
+        let r = 1617;
+        const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+        const keep = (x, z) => !(this.floorboards ?? []).some((b) => x + 1 > b.minX - 1 && x < b.maxX + 1 && z + 1 > b.minZ - 1 && z < b.maxZ + 1)
+            && !(this.startPosition && Math.abs(this.startPosition.x - x) < 4 && Math.abs(this.startPosition.z - z) < 4);
+        const faces = this.atticWallFaces().filter((f) => random() < 0.06 && keep(f.x + f.nx, f.z + f.nz));
+        const colors = [0xb8342a, 0x3a6aa8, 0xd8b040, 0x4a8a4a, 0xe8dcc4];
+        for (const f of faces) {
+            const color = colors[Math.floor(random() * colors.length)];
+            const material = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
+            let toy;
+            const kind = Math.floor(random() * 3);
+            if (kind === 0) {
+                // A ball
+                toy = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), material);
+                toy.position.y = 0.16;
+            } else if (kind === 1) {
+                // A wooden letter block
+                toy = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), material);
+                toy.position.y = 0.15;
+                toy.rotation.y = random();
+            } else {
+                // A little drum
+                toy = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.2, 16), material);
+                toy.position.y = 0.1;
+            }
+            toy.position.x = f.x + 0.5 + f.nx * 0.85 + (random() - 0.5) * 0.6 * Math.abs(f.nz);
+            toy.position.z = f.z + 0.5 + f.nz * 0.85 + (random() - 0.5) * 0.6 * Math.abs(f.nx);
+            toy.castShadow = true;
+            this.root.add(toy);
+        }
+    }
+
+    // Only a few light cobwebs, high in corners where two walls meet: a
+    // thin web stretched across the corner, from one wall's top to the
+    // other's and down the corner a little
+    addCobwebs() {
+        let r = 1619;
+        const random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+        const material = new THREE.MeshBasicMaterial({ map: cobwebTexture(), transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+        const size = 1.1;
+        let made = 0;
+        for (let x = 2; x < this.width - 2 && made < 10; x++) {
+            for (let z = 2; z < this.depth - 2 && made < 10; z++) {
+                if (this.grid[x][z] !== 0) continue;
+                for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+                    if (this.grid[x + dx][z] !== 1 || this.grid[x][z + dz] !== 1 || random() > 0.03) continue;
+                    // The corner, at the top of the walls
+                    const cx = x + (dx > 0 ? 1 : 0);
+                    const cz = z + (dz > 0 ? 1 : 0);
+                    const top = this.height - 0.02;
+                    const geometry = new THREE.BufferGeometry();
+                    geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+                        cx, top - size, cz, // down the corner
+                        cx, top, cz - dz * size, // along the wall beside
+                        cx - dx * size, top, cz, // along the wall ahead
+                    ], 3));
+                    geometry.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 0, 0], 2));
+                    this.root.add(new THREE.Mesh(geometry, material));
+                    made++;
+                    break;
+                }
+            }
         }
     }
 

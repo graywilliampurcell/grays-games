@@ -23,6 +23,8 @@
 // spike2Radius: the second path spike's ('Z') plate, Level 20's tighter squeeze.
 // finale: the last level of a world: golden door, confetti, its own end title.
 // barn: the exit is the big doorway of a big red barn instead (Level 160).
+//   Toy Workshop World (Level 161 on): 'w' a creaky floorboard (the three
+//   blocks along one side wall of a straight path cell; see Maze.js)
 
 // Levels 1-10 share the cotton candy look: fluffy pink walls on blue ground.
 const COTTON_CANDY = { wall: 0xff9fcf, floor: 0x6fb8ff, sky: 0xe6d6ff, fluffy: true };
@@ -93,6 +95,12 @@ const MUSHROOM = { wall: 0xe8dcc0, floor: 0x3f7a32, sky: 0x0b1030, mushroom: tru
 // clouds, cornfields far away and a windmill turning slowly in the distance
 // (decoration only; see Maze.js).
 const FARM = { wall: 0xa8322a, floor: 0x5fa83a, sky: 0x8fd3ff, farm: true };
+// Levels 161-170, Toy Workshop World: an old, dusty attic workshop high up
+// in a house, where a toymaker worked long ago. Walls of old wooden boards,
+// a high pointed roof on slanted beams overhead, shelves of forgotten toys,
+// dusty wooden floorboards with a few old toys lying about, only a few light
+// cobwebs, and moonlight through a round attic window (see Maze.js).
+const TOY = { wall: 0x8a6a4a, floor: 0x8a6a4a, sky: 0x0b0f22, toy: true };
 
 export const LEVELS = [
     {
@@ -9852,6 +9860,7 @@ export const LEVELS = [
         theme: FARM,
         music: 'farmfinale',
         finale: 'You beat Farm World!',
+        nextLabel: 'Start Toy Workshop World',
         barn: true,
         layout: [
         '#############################################################',
@@ -9917,12 +9926,90 @@ export const LEVELS = [
         '#############################################################',
         ],
     },
+    {
+        name: 'Level 161',
+        // The first creaky floorboard (Toy Workshop World). `SEEDS=40 node
+        // tools/find-toy-level.mjs level161 46 1656000`, seed 1656036.
+        // 16 x 16 corridors. Correct path 118 cells (start west in row 7,
+        // door east in row 13); 46 wrong ways, every one 3 cells deep.
+        // w: one creaky floorboard on path cell 79 (row 15, heading east),
+        // along the north wall. Nothing else. A mysterious, spooky tune.
+        theme: TOY,
+        music: 'toywelcome',
+        layout: [
+        '#################################################################',
+        '#           #           #                   #           #   #   #',
+        '#           #           #                   #           #   #   #',
+        '#           #           #                   #           #   #   #',
+        '#########   #   #########   #############   #   #########   #   #',
+        '#   #                       #                       #   #   #   #',
+        '#   #                       #                       #   #   #   #',
+        '#   #                       #                       #   #   #   #',
+        '#   #   #   #####################################   #   #   #   #',
+        '#   #   #           #               #           #   #   #   #   #',
+        '#   #   #           #               #           #   #   #   #   #',
+        '#   #   #           #               #           #   #   #   #   #',
+        '#   #   #############   #########   #   #########   #   #   #   #',
+        '#                   #   #   #       #       #   #   #           #',
+        '#                   #   #   #       #       #   #   #           #',
+        '#                   #   #   #       #       #   #   #           #',
+        '#####   #############   #   #   #####   #   #   #   #####   #   #',
+        '#   #       #           #   #           #   #   #           #   #',
+        '#   #       #           #   #           #   #   #           #   #',
+        '#   #       #           #   #           #   #   #           #   #',
+        '#   #   #   #   #####   #   #   #########   #   #############   #',
+        '#   #   #   #   #       #   #           #       #           #   #',
+        '#   #   #   #   #       #   #           #       #           #   #',
+        '#   #   #   #   #       #   #           #       #           #   #',
+        '#   #   #   #####   #   #   #############   #####   #########   #',
+        '#   #   #   #       #   #           #                       #   #',
+        '#   #   #   #       #   #           #                       #   #',
+        '#   #   #   #       #   #           #                       #   #',
+        '#   #   #############   #   #####   #   #################   #   #',
+        '#           #       #   #   #       #       #               #   #',
+        '# S         #       #   #   #       #       #               #   #',
+        '#           #       #   #   #       #       #               #   #',
+        '#   #####   #   #   #   #   #   #############   #############   #',
+        '#   #       #   #       #   #   #                               #',
+        '#   #       #   #       #   #   #                               #',
+        '#   #       #   #       #   #   #                               #',
+        '#   #############   #####   #   #############   #   #####   #   #',
+        '#   #               #       #           #       #   #       #   #',
+        '#   #               #       #           #       #   #       #   #',
+        '#   #               #       #           #       #   #       #   #',
+        '#   #############   #   #   #   #####   #   #####   #   #####   #',
+        '#   #               #   #   #       #   #   #       #   #       #',
+        '#   #               #   #   #       #   #   #       #   #       #',
+        '#   #               #   #   #       #   #   #       #   #       #',
+        '#################   #   #   #   #   #############################',
+        '#   #   #   #       #   #   #   #               #   #   #       #',
+        '#   #   #   #       #   #   #   #               #   #   #       #',
+        '#   #   #   #       #   #   #   #               #   #   #       #',
+        '#   #   #   #   #   #####   #   #   #############   #   #####   #',
+        '#   #   #   #   #   #       #   #   #       #       #       #   #',
+        '#   #   #   #   #   #       #   #   #       #       #       #   #',
+        '#   #   #   #   #   #       #   #   #       #       #       #   #',
+        '#   #   #   #   #   #   #   #   #   #   #   #   #########   #   #',
+        '#   #   #   #   #   #   #   #   #   #   #                   #   #',
+        '#   #   #   #   #   #   #   #   #   #   #                   #   D',
+        '#   #   #   #   #   #   #   #   #   #   #                   #   #',
+        '#   #   #   #####   #   #   #####   #####   #####   #####   #   #',
+        '#                   #   #   #   #       #       #       #   #   #',
+        '#                   #   #   #   #       #       #       #   #   #',
+        '#                   #   #   #   #       #       #       #   #   #',
+        '#   #####################   #   #####   #   #   #####   #   #   #',
+        '#        www                #               #       #   #       #',
+        '#                           #               #       #   #       #',
+        '#                           #               #       #   #       #',
+        '#################################################################',
+        ],
+    },
 ];
 // The worlds, for Pick a level: each run of levels in the same world, with
 // the index of its first and last built level and its look. A level's world
 // is its theme, or its `world` name when it has one (Everything World,
 // Levels 91-100: each level wears an earlier world's theme).
-const lookOf = (theme) => theme.farm ? 'farm' : theme.mushroom ? 'mushroom' : theme.skyland ? 'sky' : theme.pirate ? 'pirate' : theme.dino ? 'dino' : theme.desert ? 'desert' : theme.factory ? 'factory' : theme.ice ? 'ice' : theme.volcano ? 'volcano' : theme.sweets ? 'sweets' : theme.underwater ? 'sea' : theme.moon ? 'moon' : theme.space ? 'space' : theme.jungle ? 'jungle' : 'candy';
+const lookOf = (theme) => theme.toy ? 'toy' : theme.farm ? 'farm' : theme.mushroom ? 'mushroom' : theme.skyland ? 'sky' : theme.pirate ? 'pirate' : theme.dino ? 'dino' : theme.desert ? 'desert' : theme.factory ? 'factory' : theme.ice ? 'ice' : theme.volcano ? 'volcano' : theme.sweets ? 'sweets' : theme.underwater ? 'sea' : theme.moon ? 'moon' : theme.space ? 'space' : theme.jungle ? 'jungle' : 'candy';
 // The look of one level's button: its own theme's look (Level 100: all of them)
 export const levelLook = (level) => level.look ?? lookOf(level.theme);
 export const WORLDS = [];
