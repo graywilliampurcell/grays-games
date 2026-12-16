@@ -24,7 +24,8 @@
 // finale: the last level of a world: golden door, confetti, its own end title.
 // barn: the exit is the big doorway of a big red barn instead (Level 160).
 //   Toy Workshop World (Level 161 on): 'w' a creaky floorboard (the three
-//   blocks along one side wall of a straight path cell; see Maze.js)
+//   blocks along one side wall of a straight path cell; see Maze.js), 'h'
+//   a Watching Teddy Bear's stretch and 't' the bear (Level 162 on)
 
 // Levels 1-10 share the cotton candy look: fluffy pink walls on blue ground.
 const COTTON_CANDY = { wall: 0xff9fcf, floor: 0x6fb8ff, sky: 0xe6d6ff, fluffy: true };
@@ -10001,6 +10002,86 @@ export const LEVELS = [
         '#        www                #               #       #   #       #',
         '#                           #               #       #   #       #',
         '#                           #               #       #   #       #',
+        '#################################################################',
+        ],
+    },
+    {
+        name: 'Level 162',
+        // The Watching Teddy Bear (Toy Workshop World). `SEEDS=40 node
+        // tools/find-toy-level.mjs level162 46 1666120`, seed 1666142.
+        // 16 x 16 corridors. Correct path 118 cells (start west in row 10,
+        // door east in row 2); 46 wrong ways, every one 3 cells deep.
+        // h/t: one Watching Teddy Bear's stretch, path cells 31-35 heading
+        // south, the bear ('t') on the north end wall looking down it.
+        // w: one creaky floorboard on path cell 55 (heading south).
+        // A creepy lullaby of a tune.
+        theme: TOY,
+        music: 'toyteddy',
+        layout: [
+        '#################################################################',
+        '#                       #       #           #           #       #',
+        '#                       #       #           #           #       #',
+        '#                       #       #           #           #       #',
+        '#   #########   #####   #####   #########   #########   #####   #',
+        '#   #       #       #   #   #                                   #',
+        '#   #       #       #   #   #                                   #',
+        '#   #       #       #   #   #                                   #',
+        '#   #   #   #   #   #####   #####   #########   #########   #####',
+        '#   #   #       #       #           #       #   #           #   #',
+        '#   #   #       #       #           #       #   #           #   D',
+        '#   #   #       #       #           #       #   #           #   #',
+        '#   #####   #####################   #   #####   #   #####   #   #',
+        '#       #   #                hth#       #       #   #       #   #',
+        '#       #   #                hhh#       #       #   #       #   #',
+        '#       #   #                hhh#       #       #   #       #   #',
+        '#   #   #   #   #############hhh#   #################   #   #   #',
+        '#   #   #       #           #hhh#               #       #   #   #',
+        '#   #   #       #           #hhh#               #       #   #   #',
+        '#   #   #       #           #hhh#               #       #   #   #',
+        '#   #   #########   #####   #hhh#   #####################   #   #',
+        '#   #   #   #           #   #hhh#           #       #       #   #',
+        '#   #   #   #           #   #hhh#           #       #       #   #',
+        '#   #   #   #           #   #hhh#           #       #       #   #',
+        '#   #####   #   #####   #   #hhh#####   #   #   #####   #   #   #',
+        '#           #       #   #   #hhh#       #       #       #       #',
+        '#           #       #   #   #hhh#       #       #       #       #',
+        '#           #       #   #   #hhh#       #       #       #       #',
+        '#   #############   #   #   #hhh#   #####   #################   #',
+        '#               #   #   #    hhh#   #               #           #',
+        '#               #   #   #    hhh#   #               #           #',
+        '#               #   #   #    hhh#   #               #           #',
+        '#   #############   #################   #########   #############',
+        '#               #           #           #   #   #   #   #       #',
+        '#               #           #           #   #   #   #   #       #',
+        '#               #           #           #   #   #   #   #       #',
+        '#   #####################   #   #####   #   #   #####   #####   #',
+        '#           #               #   #       #   #   #   #       #   #',
+        '#           #               #   #       #   #   #   #       #   #',
+        '#           #               #   #       #   #   #   #       #   #',
+        '#########   #   #################   #   #   #   #   #####   #   #',
+        '#       #   #   #   #           #   #   #   #   #       #       #',
+        '# S     #   #   #   #           #   #   #   #   #       #       #',
+        '#       #   #   #   #           #   #   #   #   #       #       #',
+        '#####   #   #   #   #########   #   #   #   #   #####   #   #   #',
+        '#           #  w#               #   #                       #   #',
+        '#           #  w#               #   #                       #   #',
+        '#           #  w#               #   #                       #   #',
+        '#   #####   #   #########   #   #############################   #',
+        '#       #   #   #           #                                   #',
+        '#       #   #   #           #                                   #',
+        '#       #   #   #           #                                   #',
+        '#########   #   #   #####   #   #   #   #   #   #   #   #   #   #',
+        '#   #       #   #   #       #   #   #   #   #   #   #   #   #   #',
+        '#   #       #   #   #       #   #   #   #   #   #   #   #   #   #',
+        '#   #       #   #   #       #   #   #   #   #   #   #   #   #   #',
+        '#   #########   #   #   #####   #   #   #   #   #   #   #   #   #',
+        '#   #           #   #   #       #   #   #   #   #   #   #   #   #',
+        '#   #           #   #   #       #   #   #   #   #   #   #   #   #',
+        '#   #           #   #   #       #   #   #   #   #   #   #   #   #',
+        '#   #   #########   #############   #   #   #   #   #   #   #   #',
+        '#                               #   #   #   #   #   #   #   #   #',
+        '#                               #   #   #   #   #   #   #   #   #',
+        '#                               #   #   #   #   #   #   #   #   #',
         '#################################################################',
         ],
     },

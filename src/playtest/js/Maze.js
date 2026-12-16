@@ -2560,6 +2560,9 @@ const ATTIC_BOARD_DARK = 0x634a32;
 // A creaky floorboard reaches from its side wall this far past its 'w'
 // blocks: to the middle of the corridor, about half the corridor's width
 const FLOORBOARD_REACH = 0.5;
+// The Watching Teddy Bear (Level 162 on): seconds you can be in its sight
+// before "dun dun DUNNN!" sends you back to the start
+const TEDDY_COUNT = 10;
 
 // The attic floor: Pirate Ship World's planks, with dust over them (pale
 // gray specks and soft dusty patches)
@@ -3099,6 +3102,10 @@ export class Maze {
         // A creaky floorboard ('w' blocks along one side wall of a path cell;
         // Toy Workshop World, Level 161 on)
         const floorboardBlocks = [];
+        // A Watching Teddy Bear's stretch ('h' blocks) and the bear ('t', the
+        // block against the first cell's end wall; Level 162 on)
+        const teddyBlocks = [];
+        const teddyPositions = [];
         for (let x = 0; x < this.width; x++) {
             this.grid[x] = [];
             for (let z = 0; z < this.depth; z++) {
@@ -3127,6 +3134,8 @@ export class Maze {
                 if (ch === 'P') hallTargets.push(center);
                 if (ch === 'T') thinIceBlocks.push({ x, z });
                 if (ch === 'w') floorboardBlocks.push({ x, z });
+                if (ch === 'h' || ch === 't') teddyBlocks.push({ x, z });
+                if (ch === 't') teddyPositions.push(center);
                 if (ch === 'B') beltBlocks.push({ x, z });
                 if (ch === 'L') beltLandings.push(center);
                 if (ch === 'A') armBlocks.push({ x, z });
@@ -3247,6 +3256,8 @@ export class Maze {
         });
         // Each creaky floorboard breaks the moment you step on it (Level 161 on)
         this.floorboards = groupBlocks(floorboardBlocks).map((blocks) => this.setUpFloorboard(blocks));
+        // Each Watching Teddy Bear watches its own stretch (Level 162 on)
+        this.teddies = groupBlocks(teddyBlocks).map((blocks) => this.setUpTeddy(blocks, teddyPositions));
         this.snowmen = groupBlocks([...hallBlocks, ...snowmanBlocks]).map((blocks, index) => this.setUpSnowman(blocks, snowmanBlocks, hallTargets, index));
         // Each grumpy goat walks its own hallway, from its west or north end first
         this.goats = groupBlocks(goatBlocks).map((blocks) => {
@@ -3682,6 +3693,7 @@ export class Maze {
         }
         for (const t of this.thinIce) this.createThinIce(t);
         for (const b of this.floorboards) this.createFloorboard(b);
+        for (const t of this.teddies) this.createTeddy(t);
         for (const belt of this.belts) this.createBelt(belt);
         for (const belt of this.armBelts) this.createArmBelt(belt);
         for (const door of this.buttonDoors) this.createButtonDoor(door);
@@ -7609,6 +7621,7 @@ export class Maze {
         this.resetSnowmen();
         this.resetThinIce();
         this.resetFloorboards();
+        this.resetTeddies();
         for (const p of this.platforms) {
             // The plank never moves; the rainbow keeps its cycle
             if (p.plank || p.rainbow) continue;
@@ -10534,6 +10547,95 @@ export class Maze {
     }
 
     // ---- Toy Workshop World (Levels 161-170) ----
+
+    // A Watching Teddy Bear: its stretch (the 'h' and 't' blocks, a straight
+    // run of path cells) and where it sits: on a shelf on the end wall just
+    // behind its 't' block, looking down the stretch
+    setUpTeddy(blocks, positions) {
+        const xs = blocks.map((b) => b.x);
+        const zs = blocks.map((b) => b.z);
+        const t = { minX: Math.min(...xs), maxX: Math.max(...xs) + 1, minZ: Math.min(...zs), maxZ: Math.max(...zs) + 1, left: TEDDY_COUNT, seen: false, sees: false };
+        t.center = new THREE.Vector3((t.minX + t.maxX) / 2, 0, (t.minZ + t.maxZ) / 2);
+        const seat = positions.find((p) => p.x > t.minX && p.x < t.maxX && p.z > t.minZ && p.z < t.maxZ);
+        // Which way it looks: from its seat along the stretch
+        const alongX = t.maxX - t.minX > t.maxZ - t.minZ;
+        t.look = alongX ? new THREE.Vector3(Math.sign(t.center.x - seat.x), 0, 0) : new THREE.Vector3(0, 0, Math.sign(t.center.z - seat.z));
+        // The wall's face right behind it
+        t.seat = seat.clone().addScaledVector(t.look, -0.5);
+        return t;
+    }
+
+    // Does the bear see the player? Only inside its stretch: everywhere
+    // else the walls are in the way
+    teddySees(t, point) {
+        return !!point && point.x > t.minX && point.x < t.maxX && point.z > t.minZ && point.z < t.maxZ;
+    }
+
+    // Count down while a bear sees the player (paused, and hidden, while it
+    // doesn't); say which bears just reached 0: [{ teddy, event: 'caught' }]
+    updateTeddies(dt, point) {
+        const events = [];
+        for (const t of this.teddies) {
+            t.sees = this.teddySees(t, point);
+            if (!t.sees) continue;
+            t.seen = true;
+            t.left = Math.max(0, t.left - dt);
+            if (t.left <= 0) events.push({ teddy: t, event: 'caught' });
+        }
+        return events;
+    }
+
+    // Back to the start: every countdown back to 10, hidden
+    resetTeddies() {
+        for (const t of this.teddies ?? []) Object.assign(t, { left: TEDDY_COUNT, seen: false, sees: false });
+    }
+
+    // The bear: a brown wooden teddy bear, carved and polished, sitting on
+    // a small shelf on the wall at about your eye height, with shiny black
+    // eyes, looking straight down the stretch
+    createTeddy(t) {
+        const bear = new THREE.Group();
+        const wood = new THREE.MeshStandardMaterial({ map: farmBoardTexture(128, 512, 199), color: 0x8a5228, roughness: 0.45, metalness: 0.05 });
+        const light = new THREE.MeshStandardMaterial({ color: 0xb88250, roughness: 0.45 });
+        const eye = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.1, metalness: 0.3 });
+        const shelfWood = new THREE.MeshStandardMaterial({ color: 0x5a3a20, roughness: 0.9 });
+        const ball = (r, material, x, y, z, sx = 1, sy = 1, sz = 1) => {
+            const m = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), material);
+            m.position.set(x, y, z);
+            m.scale.set(sx, sy, sz);
+            m.castShadow = true;
+            bear.add(m);
+            return m;
+        };
+        // The shelf and its two brackets
+        const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.6), shelfWood);
+        shelf.position.set(0, -0.04, 0.3);
+        bear.add(shelf);
+        for (const bx of [-0.4, 0.4]) {
+            const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.5), shelfWood);
+            bracket.position.set(bx, -0.26, 0.25);
+            bear.add(bracket);
+        }
+        // Sitting: body, legs out front, arms, head, ears, muzzle, eyes, nose
+        ball(0.27, wood, 0, 0.3, 0.3, 1, 1.1, 0.9);
+        ball(0.12, light, 0, 0.28, 0.53, 1, 1.2, 0.5);
+        for (const s of [-1, 1]) {
+            ball(0.11, wood, s * 0.15, 0.1, 0.5, 1, 0.9, 1.3);
+            ball(0.07, light, s * 0.15, 0.1, 0.64, 1, 1, 0.5);
+            ball(0.09, wood, s * 0.27, 0.32, 0.38, 1, 1.5, 1);
+            ball(0.08, wood, s * 0.15, 0.88, 0.28);
+            ball(0.045, light, s * 0.15, 0.88, 0.33, 1, 1, 0.6);
+            ball(0.038, eye, s * 0.075, 0.71, 0.48);
+        }
+        ball(0.21, wood, 0, 0.68, 0.32);
+        ball(0.09, light, 0, 0.63, 0.5, 1.1, 0.85, 0.8);
+        ball(0.03, eye, 0, 0.66, 0.58, 1.3, 1, 1);
+        // On the wall behind its seat, looking down the stretch
+        bear.position.set(t.seat.x, 1.45, t.seat.z);
+        bear.rotation.y = Math.atan2(t.look.x, t.look.z);
+        this.root.add(bear);
+        t.object = bear;
+    }
 
     // A creaky floorboard's patch ('w' blocks: the three blocks along one
     // side wall of a straight path cell). The board reaches from that wall

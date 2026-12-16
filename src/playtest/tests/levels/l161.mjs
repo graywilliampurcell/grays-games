@@ -213,7 +213,8 @@ if (!ONLY || ONLY === 'door') {
         const items = [...document.querySelectorAll('#menu-finish .item')].filter((e) => !e.hidden).map((e) => e.textContent);
         return { escaped: s.escaped, title: document.getElementById('finish-title').textContent, items, golden: !!g.maze().golden };
     });
-    check('small wooden attic door: escape, More levels coming soon! with Quit', r.escaped && r.title === 'More levels coming soon!' && r.items.length === 1 && /Quit/.test(r.items[0]) && !r.golden, r);
+    // Since Level 162: You did it! with Start Level 162 and Quit
+    check('small wooden attic door: escape, then More levels coming soon! with Quit, or Start Level 162 once it exists', r.escaped && !r.golden && ((r.title === 'More levels coming soon!' && r.items.length === 1 && /Quit/.test(r.items[0])) || (r.title === 'You did it!' && r.items[0] === 'Start Level 162' && r.items.includes('Quit'))), r);
     await shot('door-end');
 }
 check('no page errors', errors.length === 0, errors);

@@ -4421,6 +4421,30 @@ const TUNES = {
         lead: { wave: 'sine', level: 0.24, length: 0.5, brightness: 3000 },
         ticks: true,
     },
+    // Level 162 (the Watching Teddy Bear): mysterious and spooky, a
+    // creepy lullaby for a toy that stares. A minor at 76 bpm, a soft
+    // triangle lead that repeats one note three times like an unblinking
+    // stare (E E E, then D D D), leans on a strange B flat major bar and
+    // creeps up G#-B-D-E before jumping to a high A and falling back.
+    toyteddy: {
+        tempo: 76,
+        bars: [[45, 'min'], [41, 'maj'], [40, 'maj'], [45, 'min'], [38, 'min'], [46, 'maj'], [40, 'maj'], [45, 'min']],
+        bass: [0, null, 7, null, 0, null, 7, null],
+        bassLength: 0.4,
+        stabs: [2, 6],
+        stabLevel: 0.03,
+        melody: [
+            76, null, 76, null, 76, null, 72, null,
+            77, null, null, null, 76, null, 72, null,
+            71, null, 68, null, 71, null, 74, null,
+            72, null, null, null, null, null, 69, null,
+            74, null, 74, null, 74, null, 77, null,
+            77, null, 74, null, 70, null, null, 65,
+            68, null, 71, null, 74, null, 76, null,
+            81, null, null, null, 69, null, null, null,
+        ],
+        lead: { wave: 'triangle', level: 0.2, length: 0.36, brightness: 1600 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {
@@ -6084,6 +6108,44 @@ export class Sound {
         thud.connect(tg).connect(this.sfxBus);
         thud.start(at + 0.05);
         thud.stop(at + 0.42);
+    }
+
+    // The Watching Teddy Bear's "dun dun DUNNN!" (Level 162 on): two short
+    // low brassy notes, then a long one lower still, with a slow wobble
+    dunDunDunn() {
+        if (!this.settings.sfx || !this.ctx) return;
+        this.onEvent('dunDunDunn');
+        const t = this.ctx.currentTime + 0.02;
+        for (const [at, note, length, level] of [[0, 50, 0.22, 0.3], [0.3, 50, 0.22, 0.3], [0.62, 46, 1.5, 0.38]]) {
+            const f = this.ctx.createBiquadFilter();
+            f.type = 'lowpass';
+            f.frequency.setValueAtTime(1400, t + at);
+            f.frequency.exponentialRampToValueAtTime(500, t + at + length);
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.0001, t + at);
+            g.gain.exponentialRampToValueAtTime(level, t + at + 0.03);
+            g.gain.setValueAtTime(level, t + at + length * 0.6);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + at + length);
+            f.connect(g).connect(this.sfxBus);
+            for (const [wave, detune, mult] of [['sawtooth', -6, 1], ['sawtooth', 6, 1], ['square', 0, 0.5]]) {
+                const o = this.ctx.createOscillator();
+                o.type = wave;
+                o.frequency.value = hz(note) * mult;
+                o.detune.value = detune;
+                if (length > 1) {
+                    const wobble = this.ctx.createOscillator();
+                    wobble.frequency.value = 5;
+                    const depth = this.ctx.createGain();
+                    depth.gain.value = 12;
+                    wobble.connect(depth).connect(o.detune);
+                    wobble.start(t + at);
+                    wobble.stop(t + at + length + 0.02);
+                }
+                o.connect(f);
+                o.start(t + at);
+                o.stop(t + at + length + 0.02);
+            }
+        }
     }
 
     // The attic's clock ticking quietly somewhere (Toy Workshop World):

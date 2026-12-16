@@ -65,6 +65,16 @@ let clockTime = 0;
 let clockTock = false;
 let mudStep = 0;
 const MUD_STEP_TIME = 0.5;
+// The Watching Teddy Bear's countdown: the number while a bear sees you
+// (10, 9, ... 1), hidden otherwise
+function showCountdown() {
+    const el = document.getElementById('countdown');
+    const watching = escaped ? null : (maze.teddies ?? []).find((t) => t.sees);
+    const text = watching ? String(Math.max(1, Math.ceil(watching.left - 1e-6))) : '';
+    if (el.hidden !== !watching) el.hidden = !watching;
+    if (el.textContent !== text) el.textContent = text;
+}
+
 function updateMudSquish(inMud, deltaTime) {
     if (inMud && !wasInMud) {
         sound.squish(1);
@@ -406,6 +416,8 @@ function loadLevel(level, index) {
     sun.shadow.camera.updateProjectionMatrix();
 
     document.getElementById('level').textContent = level.name;
+    // No teddy bear countdown left over from another level
+    document.getElementById('countdown').hidden = true;
     atLockedDoor = false;
     showFossilCount();
     sound?.setTune(maze.music || level.music || LEVELS[index]?.music);
@@ -875,6 +887,20 @@ function step(deltaTime) {
             sound.ouch();
             showMessage('Ouch! The floorboard broke. Back to the start.');
         }
+    }
+    // Watching Teddy Bears (Toy Workshop World, Level 162 on): while one
+    // sees you, a countdown from 10 shows at the top of the screen (paused
+    // and hidden while it doesn't); at 0, no Ouch: "dun dun DUNNN!" and
+    // back to the start
+    if (maze.teddies?.length) {
+        for (const { event } of maze.updateTeddies(deltaTime, escaped ? null : player.position)) {
+            if (event !== 'caught') continue;
+            sound.dunDunDunn();
+            backToStart();
+            testHooks?.emit('teddy');
+            showMessage('Dun dun DUNNN! The teddy bear saw you. Back to the start.');
+        }
+        showCountdown();
     }
     // The attic's clock, ticking quietly somewhere (Toy Workshop World)
     if (maze.theme.toy && !escaped) {

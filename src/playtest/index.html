@@ -803,6 +803,24 @@
             white-space: nowrap;
         }
         #fossils.all { background: rgba(40, 110, 40, 0.75); }
+        /* The Watching Teddy Bear's countdown (Level 162 on): one number at
+           the top of the screen, small but easy to read */
+        #countdown {
+            position: absolute;
+            top: calc(64px + env(safe-area-inset-top, 0px));
+            left: 50%;
+            transform: translateX(-50%);
+            color: #fff;
+            font-size: 26px;
+            font-weight: bold;
+            background: rgba(70, 40, 20, 0.8);
+            border: 2px solid rgba(255, 255, 255, 0.6);
+            padding: 4px 16px;
+            border-radius: 8px;
+            pointer-events: none;
+            min-width: 1.6em;
+            text-align: center;
+        }
 
         #ui {
             position: absolute;
@@ -926,6 +944,7 @@
     </div>
     <div id="level"></div>
     <div id="fossils" hidden></div>
+    <div id="countdown" hidden></div>
     <div id="sleepy" aria-hidden="true"><span>Z</span><span>z</span><span>Z</span><span>Z</span><span>z</span><span>Z</span></div>
     <div id="glare" aria-hidden="true"></div>
     <div id="white-flash" aria-hidden="true"></div>

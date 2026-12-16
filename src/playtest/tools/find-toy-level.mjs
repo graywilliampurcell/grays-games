@@ -3,13 +3,18 @@
 // find-farm-level.mjs (Levels 151-160), at 16 x 16.
 //
 //   SEEDS=40 node tools/find-toy-level.mjs level161 44 1610000   # the first creaky floorboard: one floorboard on the path
+//   SEEDS=40 node tools/find-toy-level.mjs level162 46 1620000   # the Watching Teddy Bear: one bear's stretch and one floorboard
 //
 // Arguments: rule, [dead ends], [first seed]; SEEDS=n sets how many seeds to
 // try. Run many first seeds in parallel.
 //
 // Layout letters (see js/Maze.js): as in find-farm-level.mjs, plus 'w' a
 // creaky floorboard: the three blocks along one side wall of a straight path
-// cell (the board covers about half the cell's width; see Maze.js).
+// cell (the board covers about half the cell's width; see Maze.js), 'h' a
+// Watching Teddy Bear's stretch (TEDDY_CELLS straight path cells with no
+// wrong way off them, the path turning into its first cell and out of its
+// last) and 't' the bear (the middle block against the first cell's end
+// wall, where it sits on its shelf looking down the stretch).
 //
 // Rules for every level: 16 x 16, one solution path from the west edge to
 // the east edge, start and door on opposite edges, a layout clearly
@@ -23,6 +28,9 @@ const RULES = {
     // straight path cell (the path straight from two cells before it to two
     // cells after it, like Level 73's thin ice), nothing else
     level161: { name: 'Level 161', depth: 3, deadEnds: 44, straight: 0.5, relink: true, prune: true, placeTries: 40, floorboards: 1 },
+    // The Watching Teddy Bear: exactly one bear's stretch ('h', 't') and one
+    // creaky floorboard ('w'), spaced apart
+    level162: { name: 'Level 162', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, teddies: 1, floorboards: 1 },
 };
 const rule = RULES[process.argv[2]];
 if (!rule) {
@@ -40,6 +48,7 @@ const ARM_BELT_CELLS = 6; // a robot-arm belt is 6 corridor cells long, in the m
 const DEPTH = rule.depth;
 const PLATFORM_CELLS = rule.platformCells ?? 2; // a platform gap's length in corridor cells
 const TRENCH_CELLS = 4; // a trench bounce's trench is 4 corridor cells long
+const TEDDY_CELLS = 5; // a Watching Teddy Bear's stretch is 5 corridor cells long
 const FIREFLY_CELLS = 4; // a bright firefly's hallway is 4 corridor cells long
 const GOAT_CELLS = 5; // a grumpy goat's hallway is 5 corridor cells long, the path crossing its middle one
 const GOAT_ARM = (GOAT_CELLS - 1) / 2; // cells on each side of the path
@@ -847,6 +856,26 @@ function place(path, hung, random) {
         out.thinIce.push(n);
         spans.push([n, n]);
     }
+    // Watching Teddy Bears (Level 162 on): TEDDY_CELLS path cells in a
+    // straight line with only the path through them, the path turning into
+    // the first and out of the last (so both end walls are solid)
+    out.teddies = [];
+    for (let t = 0; t < (rule.teddies ?? 0); t++) {
+        const options = [];
+        const end = TEDDY_CELLS - 1;
+        for (let h = 2; h + end + 1 < path.length - 1; h++) {
+            const cells = [...Array(TEDDY_CELLS).keys()].map((d) => h + d);
+            if (!cells.every(only)) continue;
+            const way = step(path[h], path[h + 1]);
+            if (!cells.slice(0, -1).every((n) => step(path[n], path[n + 1]) === way)) continue;
+            if (step(path[h - 1], path[h]) === way || step(path[h + end], path[h + end + 1]) === way) continue;
+            if (fits([h, h + end])) options.push(h);
+        }
+        if (options.length === 0) return null;
+        const h = options[Math.floor(random() * options.length)];
+        out.teddies.push(h);
+        spans.push([h, h + end]);
+    }
     // Creaky floorboards (Level 161 on): like thin ice, a plain cell with the
     // path straight from n - 2 to n + 2; the board lies along one side wall
     out.floorboards = [];
@@ -982,6 +1011,14 @@ for (const k of placed.vents) {
 }
 for (const k of placed.geysers) for (const b of gapBlocks([path[k]])) put(b, 'K');
 for (const n of placed.thinIce) for (const b of gapBlocks([path[n]])) put(b, 'T');
+// A Watching Teddy Bear: its stretch ('h') and the bear ('t', the middle
+// block against the first cell's end wall)
+for (const h of placed.teddies) {
+    for (const b of gapBlocks([path[h], path[h + TEDDY_CELLS - 1]])) put(b, 'h');
+    const first = path[h];
+    const [dx, dz] = step(path[h], path[h + 1]).split(',').map(Number);
+    put([dx ? 4 * first.i + (dx > 0 ? 1 : 3) : 4 * first.i + 2, dz ? 4 * first.j + (dz > 0 ? 1 : 3) : 4 * first.j + 2], 't');
+}
 // A creaky floorboard: the three blocks along one side wall of its cell
 for (const { n, side } of placed.floorboards) {
     const cell = path[n];
@@ -1060,6 +1097,7 @@ platformOrder.forEach((g, n) => {
     console.log(`${trench ? 'trench' : 'platform gap'}${(rule.fast ?? []).includes(n) ? ' (fast)' : ''}${plank ? ' (plank)' : cannon ? ' (cannon)' : ''}: path cells ${g + 1}-${g + cells} (${key(path[g])} ${key(path[g + cells - 1])}), crossed heading ${dir(g)}`);
 });
 if (placed.door !== undefined) console.log(`space door: between path cells ${placed.door + 1} and ${placed.door + 2} (${key(path[placed.door])} -> ${key(path[placed.door + 1])}), heading ${dir(placed.door + 1)}`);
+placed.teddies.forEach((h) => console.log(`teddy bear: stretch path cells ${h + 1}-${h + TEDDY_CELLS} heading ${dir(h + 1)}, the bear at the start end`));
 placed.floorboards.forEach(({ n, side }) => console.log(`creaky floorboard: path cell ${n + 1} (${key(path[n])}), heading ${dir(n)}, along the ${side === 1 ? 'west/north' : 'east/south'} wall`));
 placed.slippery.forEach((k) => console.log(`slippery spot: path cell ${k + 1} (${key(path[k])}), heading ${dir(k)}`));
 placed.rivers.forEach((g) => console.log(`gap: path cells ${g + 1}-${g + GAP_CELLS}, crossed heading ${dir(g)}`));
