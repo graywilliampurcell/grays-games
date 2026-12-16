@@ -6,6 +6,7 @@
 //   SEEDS=40 node tools/find-toy-level.mjs level162 46 1620000   # the Watching Teddy Bear: one bear's stretch and one floorboard
 //   SEEDS=40 node tools/find-toy-level.mjs level163 46 1630000   # the Jack-in-the-Box: one jack's cell and one bear's stretch
 //   SEEDS=40 node tools/find-toy-level.mjs level164 46 1640000   # the Cobweb Block: one 3-cell hole ('O') and one floorboard
+//   SEEDS=40 node tools/find-toy-level.mjs level166 46 1660000   # the Marching Toy Soldiers: one soldiers' stretch ('m') and one bear's stretch
 //   SEEDS=40 node tools/find-toy-level.mjs level165 46 1650000   # the Midnight Toy Train: one train hallway ('q') and one Cobweb Block hole
 //
 // Arguments: rule, [dead ends], [first seed]; SEEDS=n sets how many seeds to
@@ -47,6 +48,9 @@ const RULES = {
     // like Farm World's grumpy goat hallway, 5 corridor cells across the
     // path) and one Cobweb Block hole, spaced apart
     level165: { name: 'Level 165', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 60, goat: true, goatEarly: true, platforms: 1, platformCells: 3 },
+    // The Marching Toy Soldiers: exactly one soldiers' stretch ('m', 3
+    // straight path cells) and one Watching Teddy Bear's stretch, spaced apart
+    level166: { name: 'Level 166', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, soldiers: 1, teddies: 1 },
     level162: { name: 'Level 162', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, teddies: 1, floorboards: 1 },
 };
 const rule = RULES[process.argv[2]];
@@ -65,6 +69,7 @@ const ARM_BELT_CELLS = 6; // a robot-arm belt is 6 corridor cells long, in the m
 const DEPTH = rule.depth;
 const PLATFORM_CELLS = rule.platformCells ?? 2; // a platform gap's length in corridor cells
 const TRENCH_CELLS = 4; // a trench bounce's trench is 4 corridor cells long
+const SOLDIER_CELLS = 3; // a Marching Toy Soldiers line marches along 3 straight corridor cells
 const TEDDY_CELLS = 5; // a Watching Teddy Bear's stretch is 5 corridor cells long
 const FIREFLY_CELLS = 4; // a bright firefly's hallway is 4 corridor cells long
 const GOAT_CELLS = 5; // a grumpy goat's hallway is 5 corridor cells long, the path crossing its middle one
@@ -174,7 +179,7 @@ function stillSplits(used, head, remaining) {
         }
         // (one goat: his two arms can still take 2 cells out of up to two
         // patches; with more goats, their arms are already used as the path goes)
-        if (reachable) { room += size; east ||= touchesEast; } else if (size % 3 !== 0 && (GOATS_EARLY || ++odd > 2)) return false;
+        if (reachable) { room += size; east ||= touchesEast; } else if (size % 3 !== 0 && (GOATS !== 1 || GOATS_EARLY || ++odd > 2)) return false;
     }
     return room >= remaining && (east || head.i === COLS - 1);
 }
@@ -899,6 +904,25 @@ function place(path, hung, random) {
         out.teddies.push(h);
         spans.push([h, h + end]);
     }
+    // Marching Toy Soldiers (Level 166 on): SOLDIER_CELLS path cells with
+    // only the path through them and the path straight from the cell before
+    // them to the cell after them (so the line marches along a straight
+    // hallway with open ends)
+    out.soldiers = [];
+    for (let t = 0; t < (rule.soldiers ?? 0); t++) {
+        const options = [];
+        for (let h = 2; h + SOLDIER_CELLS + 1 < path.length - 1; h++) {
+            const cells = [...Array(SOLDIER_CELLS).keys()].map((d) => h + d);
+            if (!cells.every(only)) continue;
+            const way = step(path[h - 1], path[h]);
+            if (![...Array(SOLDIER_CELLS + 1).keys()].every((d) => step(path[h - 1 + d], path[h + d]) === way)) continue;
+            if (fits([h, h + SOLDIER_CELLS - 1])) options.push(h);
+        }
+        if (options.length === 0) return null;
+        const h = options[Math.floor(random() * options.length)];
+        out.soldiers.push(h);
+        spans.push([h, h + SOLDIER_CELLS - 1]);
+    }
     // Jack-in-the-Boxes (Level 163 on): like a floorboard, a plain cell
     // with the path straight from n - 1 to n + 1; the box sits against one
     // side wall
@@ -1054,6 +1078,8 @@ for (const h of placed.teddies) {
     const [dx, dz] = step(path[h], path[h + 1]).split(',').map(Number);
     put([dx ? 4 * first.i + (dx > 0 ? 1 : 3) : 4 * first.i + 2, dz ? 4 * first.j + (dz > 0 ? 1 : 3) : 4 * first.j + 2], 't');
 }
+// Marching Toy Soldiers: their stretch ('m')
+for (const h of placed.soldiers) for (const b of gapBlocks([path[h], path[h + SOLDIER_CELLS - 1]])) put(b, 'm');
 // A Jack-in-the-Box: its cell ('a') and its box ('i', the middle block along one side wall)
 for (const { n, side } of placed.jacks) {
     const cell = path[n];
@@ -1138,6 +1164,7 @@ platformOrder.forEach((g, n) => {
     console.log(`${trench ? 'trench' : 'platform gap'}${(rule.fast ?? []).includes(n) ? ' (fast)' : ''}${plank ? ' (plank)' : cannon ? ' (cannon)' : ''}: path cells ${g + 1}-${g + cells} (${key(path[g])} ${key(path[g + cells - 1])}), crossed heading ${dir(g)}`);
 });
 if (placed.door !== undefined) console.log(`space door: between path cells ${placed.door + 1} and ${placed.door + 2} (${key(path[placed.door])} -> ${key(path[placed.door + 1])}), heading ${dir(placed.door + 1)}`);
+placed.soldiers.forEach((h) => console.log(`toy soldiers: path cells ${h + 1}-${h + SOLDIER_CELLS} heading ${dir(h + 1)}`));
 placed.teddies.forEach((h) => console.log(`teddy bear: stretch path cells ${h + 1}-${h + TEDDY_CELLS} heading ${dir(h + 1)}, the bear at the start end`));
 placed.jacks.forEach(({ n, side }) => console.log(`jack-in-the-box: path cell ${n + 1} (${key(path[n])}), heading ${dir(n)}, box against the ${side === 1 ? 'west/north' : 'east/south'} wall`));
 placed.floorboards.forEach(({ n, side }) => console.log(`creaky floorboard: path cell ${n + 1} (${key(path[n])}), heading ${dir(n)}, along the ${side === 1 ? 'west/north' : 'east/south'} wall`));

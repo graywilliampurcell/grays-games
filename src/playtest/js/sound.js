@@ -4516,6 +4516,28 @@ const TUNES = {
         ],
         lead: { wave: 'triangle', level: 0.13, length: 0.3, brightness: 1500 },
     },
+    // Level 166's Marching Toy Soldiers: a mysterious little march in
+    // D minor, snare-like ticks keeping time and a fife-like tune on top
+    toysoldiers: {
+        tempo: 112,
+        bars: [[38, 'min'], [38, 'min'], [33, 'maj'], [38, 'min'], [34, 'maj'], [31, 'min'], [33, 'maj'], [38, 'min']],
+        bass: [0, null, 7, null, 0, null, 7, null],
+        bassLength: 0.18,
+        stabs: [2, 6],
+        stabLevel: 0.03,
+        ticks: true,
+        melody: [
+            74, null, 74, 74, 77, null, 74, null,
+            73, null, 69, null, 69, null, null, null,
+            76, null, 76, 76, 79, null, 76, null,
+            74, null, 77, null, 74, null, null, null,
+            70, null, 74, null, 77, null, 79, null,
+            77, null, 74, null, 70, null, 67, null,
+            69, null, 73, null, 76, null, 73, null,
+            74, null, null, null, 62, null, null, null,
+        ],
+        lead: { wave: 'square', level: 0.1, length: 0.16, brightness: 2200 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {
@@ -6306,6 +6328,33 @@ export class Sound {
             ng.gain.exponentialRampToValueAtTime(0.0001, t + length);
             this.noiseSource(t, length + 0.02).connect(hp).connect(ng).connect(this.sfxBus);
         }
+    }
+
+    // The toy soldiers marching: a crisp wooden "clack" of little boots,
+    // a slightly higher one for "left" than "right", `volume` 0..1
+    soldierStep(volume = 1, left = true) {
+        if (!this.settings.sfx || !this.ctx || volume <= 0.01) return;
+        this.onEvent('soldierStep');
+        const t = this.ctx.currentTime + 0.01;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = left ? 2400 : 1900;
+        bp.Q.value = 3;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.35 * volume, t + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+        this.noiseSource(t, 0.07).connect(bp).connect(g).connect(this.sfxBus);
+        const o = this.ctx.createOscillator();
+        o.type = 'square';
+        o.frequency.value = left ? 520 : 440;
+        const og = this.ctx.createGain();
+        og.gain.setValueAtTime(0.0001, t);
+        og.gain.exponentialRampToValueAtTime(0.04 * volume, t + 0.003);
+        og.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+        o.connect(og).connect(this.sfxBus);
+        o.start(t);
+        o.stop(t + 0.05);
     }
 
     // One "chugga" of the toy train: a short, soft puff of steam (a little

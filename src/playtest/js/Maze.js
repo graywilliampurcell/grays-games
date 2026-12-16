@@ -2582,6 +2582,17 @@ const JACK_NEAR = 1.5;
 // step, so it freezes while paused; resets to the start don't touch it).
 // TRAIN_WARN seconds before it comes out it whistles and its headlight glows
 // on the track. Touching it is "Ouch!".
+// Toy Workshop World's Marching Toy Soldiers (Level 166 on): a line of
+// wind-up soldiers side by side across a straight hallway ('m' blocks, 3
+// corridor cells along the path), with one gap SOLDIER_GAP wide in the
+// middle, marches back and forth along it at SOLDIER_SPEED, on a fixed
+// cycle (the game step, so it freezes while paused; resets to the start
+// don't touch it). Touching a soldier is "Ouch!". The gap leaves your middle
+// 0.8 of room, the roomiest squeeze in the game.
+const SOLDIER_SPEED = 2.5;
+const SOLDIER_DEPTH = 0.5;
+const SOLDIER_GAP = 1.6;
+const SOLDIER_STEP = 0.4; // seconds per step ("left", "right")
 const TRAIN_CYCLE = 5;
 const TRAIN_SPEED = 7;
 const TRAIN_WARN = 1.5;
@@ -3198,6 +3209,7 @@ export class Maze {
         // A Watching Teddy Bear's stretch ('h' blocks) and the bear ('t', the
         // block against the first cell's end wall; Level 162 on)
         const teddyBlocks = [];
+        const soldierBlocks = [];
         // A Jack-in-the-Box's cell ('a' blocks) and its box ('i'; Level 163 on)
         const jackBlocks = [];
         const jackBoxes = [];
@@ -3230,6 +3242,7 @@ export class Maze {
                 if (ch === 'P') hallTargets.push(center);
                 if (ch === 'T') thinIceBlocks.push({ x, z });
                 if (ch === 'w') floorboardBlocks.push({ x, z });
+                if (ch === 'm') soldierBlocks.push({ x, z });
                 if (ch === 'h' || ch === 't') teddyBlocks.push({ x, z });
                 if (ch === 't') teddyPositions.push(center);
                 if (ch === 'a' || ch === 'i') jackBlocks.push({ x, z });
@@ -3355,6 +3368,8 @@ export class Maze {
         // Each creaky floorboard breaks the moment you step on it (Level 161 on)
         this.floorboards = groupBlocks(floorboardBlocks).map((blocks) => this.setUpFloorboard(blocks));
         // Each Watching Teddy Bear watches its own stretch (Level 162 on)
+        // Each line of Marching Toy Soldiers (Level 166 on)
+        this.soldiers = groupBlocks(soldierBlocks).map((blocks) => this.setUpSoldiers(blocks));
         this.teddies = groupBlocks(teddyBlocks).map((blocks) => this.setUpTeddy(blocks, teddyPositions));
         // Each Jack-in-the-Box on its own fixed cycle (Level 163 on)
         this.jacks = groupBlocks(jackBlocks).map((blocks) => this.setUpJack(blocks, jackBoxes));
@@ -3813,6 +3828,7 @@ export class Maze {
         for (const f of this.fogs) this.createFog(f);
         for (const g of this.goats) this.createGoat(g);
         for (const t of this.trains) this.createTrain(t);
+        for (const l of this.soldiers) this.createSoldiers(l);
         for (const c of this.chickens) this.createChicken(c);
         this.scene.add(this.root);
     }
@@ -11635,6 +11651,162 @@ export class Maze {
             cloud.position.x += dt * 1.2;
             if (cloud.position.x > this.farmCenter.x + 260) cloud.position.x = this.farmCenter.x - 260;
         }
+    }
+
+    // A line of soldiers' hallway: lo..hi along it (the line's middle
+    // marches from lo + its half depth to hi - its half depth and back)
+    setUpSoldiers(blocks) {
+        const xs = blocks.map((b) => b.x);
+        const zs = blocks.map((b) => b.z);
+        const l = { minX: Math.min(...xs), maxX: Math.max(...xs) + 1, minZ: Math.min(...zs), maxZ: Math.max(...zs) + 1, time: 0 };
+        l.alongX = l.maxX - l.minX > l.maxZ - l.minZ;
+        l.lo = (l.alongX ? l.minX : l.minZ) + SOLDIER_DEPTH / 2;
+        l.hi = (l.alongX ? l.maxX : l.maxZ) - SOLDIER_DEPTH / 2;
+        l.width = l.alongX ? l.maxZ - l.minZ : l.maxX - l.minX;
+        l.across0 = l.alongX ? l.minZ : l.minX;
+        l.gap = [(l.width - SOLDIER_GAP) / 2, (l.width + SOLDIER_GAP) / 2];
+        l.cycle = (2 * (l.hi - l.lo)) / SOLDIER_SPEED;
+        this.soldiersPose(l);
+        return l;
+    }
+
+    soldiersPose(l) {
+        const k = ((l.time % l.cycle) + l.cycle) % l.cycle;
+        const half = l.cycle / 2;
+        l.facing = k < half ? 1 : -1;
+        l.s = k < half ? l.lo + SOLDIER_SPEED * k : l.hi - SOLDIER_SPEED * (k - half);
+        l.step = Math.floor(l.time / SOLDIER_STEP);
+        return l;
+    }
+
+    // Is any part of a circle `radius` round `point` touching a soldier?
+    soldiersTouch(l, point, radius) {
+        const along = l.alongX ? point.x : point.z;
+        const across = (l.alongX ? point.z : point.x) - l.across0;
+        const da = Math.max(0, Math.abs(along - l.s) - SOLDIER_DEPTH / 2);
+        for (const [c0, c1] of [[0, l.gap[0]], [l.gap[1], l.width]]) {
+            const dc = Math.max(c0 - across, 0, across - c1);
+            if (Math.hypot(da, dc) < radius) return true;
+        }
+        return false;
+    }
+
+    // March every line on and say what happened: [{ line, event: 'step' | 'hit' }]
+    updateSoldiers(dt, point, radius) {
+        const events = [];
+        for (const l of this.soldiers) {
+            const before = l.step;
+            l.time += dt;
+            this.soldiersPose(l);
+            if (l.step !== before) events.push({ line: l, event: 'step' });
+            if (point && this.soldiersTouch(l, point, radius)) events.push({ line: l, event: 'hit' });
+            this.showSoldiers(l);
+        }
+        return events;
+    }
+
+    soldiersHearing(l, point) {
+        if (!point) return 0;
+        const dx = Math.max(l.minX - point.x, 0, point.x - l.maxX);
+        const dz = Math.max(l.minZ - point.z, 0, point.z - l.maxZ);
+        return Math.max(0, 1 - Math.hypot(dx, dz) / 16);
+    }
+
+    // Wind-up toy soldiers: red coats with white cross belts and gold
+    // buttons, blue trousers, tall black hats with a gold badge, rosy
+    // painted cheeks, a little brass wind-up key in each one's back and a
+    // toy rifle on the shoulder; two each side of the gap
+    createSoldiers(l) {
+        const red = new THREE.MeshStandardMaterial({ color: 0xa8302a, roughness: 0.7 });
+        const blue = new THREE.MeshStandardMaterial({ color: 0x23356a, roughness: 0.7 });
+        const black = new THREE.MeshStandardMaterial({ color: 0x18161a, roughness: 0.8 });
+        const white = new THREE.MeshStandardMaterial({ color: 0xe8e2d4, roughness: 0.7 });
+        const gold = new THREE.MeshStandardMaterial({ color: 0xc8a23a, roughness: 0.4, metalness: 0.6 });
+        const skin = new THREE.MeshStandardMaterial({ color: 0xf0c8a0, roughness: 0.7 });
+        const pink = new THREE.MeshBasicMaterial({ color: 0xe07a7a });
+        const brown = new THREE.MeshStandardMaterial({ color: 0x6a4a2a, roughness: 0.8 });
+        const line = new THREE.Group();
+        const width = (l.gap[0]) / 2;
+        const spots = [width / 2, (3 * width) / 2, l.gap[1] + width / 2, l.gap[1] + (3 * width) / 2];
+        l.legs = [];
+        for (const c of spots) {
+            const soldier = new THREE.Group();
+            const legs = [];
+            for (const side of [-1, 1]) {
+                const leg = new THREE.Group();
+                const m = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.62, 0.14), blue);
+                m.position.y = -0.31;
+                leg.add(m);
+                const boot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.2), black);
+                boot.position.set(0, -0.6, -0.03);
+                leg.add(boot);
+                leg.position.set(side * 0.075, 0.66, 0);
+                soldier.add(leg);
+                legs.push(leg);
+            }
+            l.legs.push(legs);
+            const coat = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.6, 0.22), red);
+            coat.position.y = 0.96;
+            soldier.add(coat);
+            for (const sgn of [-1, 1]) {
+                const belt = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.66, 0.01), white);
+                belt.position.set(0, 0.96, -0.115);
+                belt.rotation.z = sgn * 0.5;
+                soldier.add(belt);
+            }
+            for (const y of [0.8, 0.95, 1.1]) {
+                const button = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 4), gold);
+                button.position.set(0, y, -0.12);
+                soldier.add(button);
+            }
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), skin);
+            head.position.y = 1.4;
+            soldier.add(head);
+            for (const x of [-0.07, 0.07]) {
+                const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.03, 8), pink);
+                cheek.position.set(x, 1.37, -0.125);
+                cheek.rotation.y = Math.PI;
+                soldier.add(cheek);
+                const eye = new THREE.Mesh(new THREE.CircleGeometry(0.015, 6), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+                eye.position.set(x * 0.6, 1.43, -0.128);
+                eye.rotation.y = Math.PI;
+                soldier.add(eye);
+            }
+            const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.4, 12), black);
+            hat.position.y = 1.7;
+            soldier.add(hat);
+            const badge = new THREE.Mesh(new THREE.CircleGeometry(0.04, 8), gold);
+            badge.position.set(0, 1.62, -0.152);
+            badge.rotation.y = Math.PI;
+            soldier.add(badge);
+            const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.7, 0.04), brown);
+            rifle.position.set(0.2, 1.15, -0.02);
+            soldier.add(rifle);
+            const key = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.018, 6, 10), gold);
+            key.position.set(0, 1.0, 0.18);
+            soldier.add(key);
+            soldier.userData.key = key;
+            soldier.position.x = c - l.width / 2;
+            line.add(soldier);
+        }
+        this.root.add(line);
+        l.object = line;
+        this.showSoldiers(l);
+    }
+
+    showSoldiers(l) {
+        if (!l.object) return;
+        const mid = l.across0 + l.width / 2;
+        if (l.alongX) l.object.position.set(l.s, 0, mid);
+        else l.object.position.set(mid, 0, l.s);
+        // Face the way they march (built facing -z)
+        l.object.rotation.y = l.alongX ? (l.facing > 0 ? -Math.PI / 2 : Math.PI / 2) : l.facing > 0 ? Math.PI : 0;
+        const swing = Math.sin((l.time / SOLDIER_STEP) * Math.PI) * 0.45;
+        for (const [a, b] of l.legs) {
+            a.rotation.x = swing;
+            b.rotation.x = -swing;
+        }
+        for (const soldier of l.object.children) soldier.userData.key.rotation.z = l.time * 4;
     }
 
     // A train's hallway: it runs from lo (the west or north end) to hi; s is

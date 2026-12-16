@@ -972,6 +972,18 @@ function step(deltaTime) {
     // before the POP; in its cell or right next to it at the pop: Ouch
     if (maze.jacks?.length) updateJacks(deltaTime);
     if (maze.trains?.length) updateTrains(deltaTime);
+    // Marching Toy Soldiers (Toy Workshop World, Level 166 on)
+    for (const { line, event } of maze.soldiers?.length ? maze.updateSoldiers(deltaTime, escaped ? null : player.position, player.radius) : []) {
+        if (event === 'step') {
+            sound.soldierStep(maze.soldiersHearing(line, player.position), line.step % 2 === 0);
+        } else if (event === 'hit' && !escaped) {
+            backToStart();
+            testHooks?.emit('spike', { what: 'soldiers' });
+            testHooks?.emit('soldiers');
+            sound.ouch();
+            showMessage('Ouch! The toy soldiers got you. Back to the start.');
+        }
+    }
     // The attic's clock, ticking quietly somewhere (Toy Workshop World)
     if (maze.theme.toy && !escaped) {
         clockTime += deltaTime;
