@@ -4581,6 +4581,27 @@ const TUNES = {
         ],
         lead: { wave: 'triangle', level: 0.12, length: 0.12, brightness: 1800 },
     },
+    // Level 169's Rolling Marbles: a rolling, tumbling tune in B minor,
+    // notes running downhill over and over
+    toymarbles: {
+        tempo: 108,
+        bars: [[47, 'min'], [43, 'maj'], [38, 'maj'], [42, 'maj'], [47, 'min'], [40, 'min'], [42, 'maj'], [47, 'min']],
+        bass: [0, null, 0, null, 7, null, 0, null],
+        bassLength: 0.25,
+        stabs: [2, 6],
+        stabLevel: 0.025,
+        melody: [
+            83, 81, 79, 78, 76, null, 74, null,
+            71, null, null, null, 78, null, null, null,
+            81, 79, 78, 76, 74, null, 73, null,
+            74, null, null, null, 78, null, null, null,
+            83, 81, 79, 78, 76, null, 79, null,
+            78, 76, 74, 73, 71, null, null, null,
+            73, 74, 76, 78, 79, null, 78, null,
+            83, null, null, null, 71, null, null, null,
+        ],
+        lead: { wave: 'triangle', level: 0.12, length: 0.18, brightness: 1600 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {
@@ -6398,6 +6419,23 @@ export class Sound {
         o.connect(og).connect(this.sfxBus);
         o.start(t);
         o.stop(t + 0.05);
+    }
+
+    // A big marble rolling: a short stretch of low, rumbling noise (played
+    // over and over while it rolls), `volume` 0..1
+    marbleRumble(volume = 1) {
+        if (!this.settings.sfx || !this.ctx || volume <= 0.01) return;
+        this.onEvent('marbleRumble');
+        const t = this.ctx.currentTime + 0.01;
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 220;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.5 * volume, t + 0.04);
+        g.gain.setValueAtTime(0.5 * volume, t + 0.16);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+        this.noiseSource(t, 0.26).connect(lp).connect(g).connect(this.sfxBus);
     }
 
     // One "chugga" of the toy train: a short, soft puff of steam (a little

@@ -9,6 +9,7 @@
 //   SEEDS=40 node tools/find-toy-level.mjs level166 46 1660000   # the Marching Toy Soldiers: one soldiers' stretch ('m') and one bear's stretch
 //   SEEDS=40 node tools/find-toy-level.mjs level167 46 1670000   # the Teddy Bear Wall: one wall cell ('d') and one jack's cell
 //   SEEDS=40 node tools/find-toy-level.mjs level168 46 1680000   # two floorboards, a Cobweb Block hole and a soldiers' stretch
+//   SEEDS=40 node tools/find-toy-level.mjs level169 46 1690000   # Rolling Marbles: a train hallway ('q') then a marbles lane ('r')
 //   SEEDS=40 node tools/find-toy-level.mjs level165 46 1650000   # the Midnight Toy Train: one train hallway ('q') and one Cobweb Block hole
 //
 // Arguments: rule, [dead ends], [first seed]; SEEDS=n sets how many seeds to
@@ -59,6 +60,10 @@ const RULES = {
     // Two floorboards: exactly two creaky floorboards, one Cobweb Block hole
     // and one line of Marching Toy Soldiers, all spaced apart
     level168: { name: 'Level 168', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 60, floorboards: 2, platforms: 1, platformCells: 3, soldiers: 1 },
+    // Rolling Marbles: exactly two hallways across the path, laid like the
+    // goat's, the first the toy train's ('q') and the second the marbles'
+    // lane ('r')
+    level169: { name: 'Level 169', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, goats: 2, marbles: true },
     level162: { name: 'Level 162', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, teddies: 1, floorboards: 1 },
 };
 const rule = RULES[process.argv[2]];
@@ -1053,7 +1058,9 @@ placed.platforms.forEach((g, n) => {
     for (const b of gapBlocks([path[g], path[g + cells - 1]])) put(b, trench ? 'b' : (rule.fast ?? []).includes(platformOrder.indexOf(g)) || (rule.gaps && plank) ? 'F' : 'O');
 });
 for (const c of placed.caramel) for (const b of gapBlocks([path[c]])) put(b, 'C');
-for (const goat of hung.goats) for (const b of gapBlocks(goat.arms.map((arm) => arm[arm.length - 1]))) put(b, 'q');
+// (rule.marbles: the hallway the path crosses first is the toy train's ('q'),
+// the other the Rolling Marbles lane ('r'))
+[...hung.goats].sort((a, b) => a.m - b.m).forEach((goat, k) => { for (const b of gapBlocks(goat.arms.map((arm) => arm[arm.length - 1]))) put(b, rule.marbles && k === 1 ? 'r' : 'q'); });
 // The chicken's hallway ('n') and its coop ('o', with the opening into it)
 if (hung.chicken) {
     const { s, coop } = hung.chicken;

@@ -2609,6 +2609,14 @@ const TRAIN_SPEED = 7;
 const TRAIN_WARN = 1.5;
 const TRAIN_LENGTH = 2.6;
 const TRAIN_WIDTH = 1.5;
+// Toy Workshop World's Rolling Marbles (Level 169 on): a lane laid out like
+// the train's ('r' blocks), the floor slanting down it; one big ball at a
+// time rolls from its high (west or north) end to its low end every
+// MARBLE_CYCLE seconds at about walking speed. Each is MARBLE_SIZE across
+// (two thirds of the corridor). No warning but its rumble.
+const MARBLE_CYCLE = 3;
+const MARBLE_SPEED = 7;
+const MARBLE_SIZE = 2;
 // The Cobweb Block ride (Level 164 on): a big toy block over a hole in the
 // attic floor slides back and forth on its own, waiting COBWEB_WAIT at each
 // edge and crossing at Level 17's platform speed. Back to its start edge on
@@ -3222,6 +3230,7 @@ export class Maze {
         const teddyBlocks = [];
         const soldierBlocks = [];
         const bigTeddyBlocks = [];
+        const marbleBlocks = [];
         // A Jack-in-the-Box's cell ('a' blocks) and its box ('i'; Level 163 on)
         const jackBlocks = [];
         const jackBoxes = [];
@@ -3256,6 +3265,7 @@ export class Maze {
                 if (ch === 'w') floorboardBlocks.push({ x, z });
                 if (ch === 'm') soldierBlocks.push({ x, z });
                 if (ch === 'd') bigTeddyBlocks.push({ x, z });
+                if (ch === 'r') marbleBlocks.push({ x, z });
                 if (ch === 'h' || ch === 't') teddyBlocks.push({ x, z });
                 if (ch === 't') teddyPositions.push(center);
                 if (ch === 'a' || ch === 'i') jackBlocks.push({ x, z });
@@ -3426,6 +3436,15 @@ export class Maze {
         if (this.theme.toy) {
             this.trains = this.goats.map((g) => this.setUpTrain(g));
             this.goats = [];
+            // Rolling Marbles lanes (Level 169 on) work like the train's
+            for (const blocks of groupBlocks(marbleBlocks)) {
+                const xs = blocks.map((b) => b.x);
+                const zs = blocks.map((b) => b.z);
+                const g = { minX: Math.min(...xs), maxX: Math.max(...xs) + 1, minZ: Math.min(...zs), maxZ: Math.max(...zs) + 1 };
+                g.alongX = g.maxX - g.minX > g.maxZ - g.minZ;
+                g.center = new THREE.Vector3((g.minX + g.maxX) / 2, 0, (g.minZ + g.maxZ) / 2);
+                this.trains.push(this.setUpTrain(g, true));
+            }
         }
         for (const g of this.goats) this.goatPose(g);
         // Each chasing chicken: her hallway, and the coop that touches it
@@ -11956,14 +11975,18 @@ export class Maze {
     // A train's hallway: it runs from lo (the west or north end) to hi; s is
     // its middle along the hallway, from just inside lo's tunnel to just
     // inside hi's
-    setUpTrain(g) {
-        const t = { minX: g.minX, maxX: g.maxX, minZ: g.minZ, maxZ: g.maxZ, alongX: g.alongX, center: g.center, time: 0 };
+    setUpTrain(g, marble = false) {
+        const t = { minX: g.minX, maxX: g.maxX, minZ: g.minZ, maxZ: g.maxZ, alongX: g.alongX, center: g.center, time: 0, marble };
         t.lo = g.alongX ? g.minX : g.minZ;
         t.hi = g.alongX ? g.maxX : g.maxZ;
-        t.runTime = (t.hi - t.lo + TRAIN_LENGTH) / TRAIN_SPEED;
-        t.cycle = TRAIN_CYCLE;
+        t.length = marble ? MARBLE_SIZE : TRAIN_LENGTH;
+        t.width = marble ? MARBLE_SIZE : TRAIN_WIDTH;
+        t.speed = marble ? MARBLE_SPEED : TRAIN_SPEED;
+        t.warnTime = marble ? 0 : TRAIN_WARN;
+        t.runTime = (t.hi - t.lo + t.length) / t.speed;
+        t.cycle = marble ? MARBLE_CYCLE : TRAIN_CYCLE;
         // Starts hidden, a moment before its first whistle
-        t.time = t.runTime + 0.5;
+        t.time = marble ? 0 : t.runTime + 0.5;
         this.trainPose(t);
         return t;
     }
@@ -11973,8 +11996,8 @@ export class Maze {
     trainPose(t) {
         const k = ((t.time % t.cycle) + t.cycle) % t.cycle;
         t.out = k < t.runTime;
-        t.warn = !t.out && k >= t.cycle - TRAIN_WARN;
-        t.s = t.out ? t.lo - TRAIN_LENGTH / 2 + k * TRAIN_SPEED : t.lo - TRAIN_LENGTH;
+        t.warn = !t.out && t.warnTime > 0 && k >= t.cycle - t.warnTime;
+        t.s = t.out ? t.lo - t.length / 2 + k * t.speed : t.lo - t.length;
         t.untilOut = t.out ? 0 : t.cycle - k;
         return t;
     }
@@ -11983,10 +12006,16 @@ export class Maze {
     // Only while it's out, only the part of it in the hallway (not in a tunnel)
     trainTouches(t, point, radius) {
         if (!t.out) return false;
+        const mid = t.alongX ? (t.minZ + t.maxZ) / 2 : (t.minX + t.maxX) / 2;
+        // A marble: a ball (only while its middle is out of the tunnel's wall)
+        if (t.marble) {
+            if (t.s < t.lo - MARBLE_SIZE / 2 || t.s > t.hi + MARBLE_SIZE / 2) return false;
+            const c = t.alongX ? { x: t.s, z: mid } : { x: mid, z: t.s };
+            return Math.hypot(point.x - c.x, point.z - c.z) < MARBLE_SIZE / 2 + radius && (t.alongX ? point.x > t.lo && point.x < t.hi : point.z > t.lo && point.z < t.hi);
+        }
         const a0 = Math.max(t.lo, t.s - TRAIN_LENGTH / 2);
         const a1 = Math.min(t.hi, t.s + TRAIN_LENGTH / 2);
         if (a1 <= a0) return false;
-        const mid = t.alongX ? (t.minZ + t.maxZ) / 2 : (t.minX + t.maxX) / 2;
         const box = t.alongX
             ? { minX: a0, maxX: a1, minZ: mid - TRAIN_WIDTH / 2, maxZ: mid + TRAIN_WIDTH / 2 }
             : { minX: mid - TRAIN_WIDTH / 2, maxX: mid + TRAIN_WIDTH / 2, minZ: a0, maxZ: a1 };
@@ -12065,6 +12094,10 @@ export class Maze {
             // face into the hallway
             tunnel.rotation.y = t.alongX ? (dir > 0 ? Math.PI / 2 : -Math.PI / 2) : dir > 0 ? 0 : Math.PI;
             this.root.add(tunnel);
+        }
+        if (t.marble) {
+            this.createMarble(t, len, mid, at);
+            return;
         }
         // The train itself (built facing -z, turned to face hi)
         const train = new THREE.Group();
@@ -12154,9 +12187,101 @@ export class Maze {
         this.showTrain(t);
     }
 
+    // A big, old, slightly rusty yellow ball with a smiley face scratched on
+    // long ago (our own design): two black eyes and a black smile with a
+    // short curved tick across each end of it, the lines rough and scratchy.
+    // The floor of its lane slants down from its high end to its low end.
+    createMarble(t, len, mid, at) {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 256;
+        const x = c.getContext('2d');
+        x.fillStyle = '#d6b23e';
+        x.fillRect(0, 0, 512, 256);
+        // rust and wear
+        for (let i = 0; i < 400; i++) {
+            const r = Math.random();
+            x.fillStyle = r < 0.5 ? 'rgba(140,80,30,0.25)' : r < 0.8 ? 'rgba(110,60,20,0.3)' : 'rgba(230,200,110,0.25)';
+            x.beginPath();
+            x.arc(Math.random() * 512, Math.random() * 256, 1 + Math.random() * 5, 0, Math.PI * 2);
+            x.fill();
+        }
+        // The face, centred at u = 0.75 (facing the way it rolls once mapped)
+        const fx = 384;
+        const fy = 128;
+        const scratch = (pts, w) => {
+            for (let pass = 0; pass < 3; pass++) {
+                x.strokeStyle = `rgba(15,10,5,${0.55 + pass * 0.15})`;
+                x.lineWidth = w - pass;
+                x.beginPath();
+                pts.forEach(([px, py], k) => {
+                    const jx = px + (Math.random() - 0.5) * 3;
+                    const jy = py + (Math.random() - 0.5) * 3;
+                    if (k) x.lineTo(jx, jy); else x.moveTo(jx, jy);
+                });
+                x.stroke();
+            }
+        };
+        x.fillStyle = 'rgba(15,10,5,0.9)';
+        for (const ex of [-22, 22]) {
+            x.beginPath();
+            x.ellipse(fx + ex, fy - 24, 9, 18, 0, 0, Math.PI * 2);
+            x.fill();
+        }
+        const smile = [];
+        for (let k = 0; k <= 16; k++) {
+            const a = Math.PI * (0.15 + (0.7 * k) / 16);
+            smile.push([fx + Math.cos(a) * 46, fy - 8 + Math.sin(a) * 36]);
+        }
+        scratch(smile, 6);
+        // the little ticks across each end of the smile
+        for (const [sx, sy, d] of [[smile[0][0], smile[0][1], 1], [smile[16][0], smile[16][1], -1]]) {
+            scratch([[sx - 8 * d, sy - 10], [sx + 1 * d, sy - 1], [sx + 8 * d, sy + 8]], 5);
+        }
+        // a few old scratches
+        for (let i = 0; i < 25; i++) {
+            const sx = Math.random() * 512;
+            const sy = Math.random() * 256;
+            scratch([[sx, sy], [sx + (Math.random() - 0.5) * 30, sy + (Math.random() - 0.5) * 20]], 1.5);
+        }
+        const texture = new THREE.CanvasTexture(c);
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(MARBLE_SIZE / 2, 32, 20), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55, metalness: 0.25 }));
+        const holder = new THREE.Group();
+        holder.add(ball);
+        holder.rotation.y = t.alongX ? -Math.PI / 2 : Math.PI; // roll toward hi
+        this.root.add(holder);
+        // The slanted floor of its lane: old boards, higher at the high end
+        const ramp = new THREE.Mesh(new THREE.PlaneGeometry(len, 3), new THREE.MeshStandardMaterial({ color: 0x6e5236, roughness: 0.95 }));
+        ramp.rotation.x = -Math.PI / 2;
+        if (!t.alongX) ramp.rotation.z = Math.PI / 2;
+        ramp.position.copy(at(t.lo + len / 2, mid, 0.03));
+        // tilt: raise the high (lo) end
+        const pos = ramp.geometry.attributes.position;
+        // (the plane's x runs along the lane: toward +x or, turned, toward -z)
+        for (let i = 0; i < pos.count; i++) {
+            const u = pos.getX(i) / len + 0.5;
+            pos.setZ(i, 0.3 * (t.alongX ? 1 - u : u));
+        }
+        pos.needsUpdate = true;
+        ramp.geometry.computeVertexNormals();
+        this.root.add(ramp);
+        Object.assign(t, { object: holder, ball, mid, at });
+        this.showTrain(t);
+    }
+
     showTrain(t) {
         if (!t.object) return;
         t.object.visible = t.out;
+        if (t.marble) {
+            if (t.out) {
+                t.object.position.copy(t.at(t.s, t.mid, MARBLE_SIZE / 2));
+                // it tumbles from side to side as it rolls, its face always
+                // looking the way it's going
+                t.ball.rotation.z = Math.sin((t.s - t.lo) * 1.3) * 0.35;
+                t.ball.rotation.x = Math.sin((t.s - t.lo) * 0.9) * 0.15;
+            }
+            return;
+        }
         if (t.out) {
             t.object.position.copy(t.at(t.s, t.mid));
             t.object.position.y = Math.abs(Math.sin(t.time * 22)) * 0.025;

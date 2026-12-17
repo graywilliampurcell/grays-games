@@ -110,10 +110,10 @@ function updateTrains(deltaTime) {
             sound.trainWhistle(Math.max(0.3, maze.trainHearing(train, player.position)));
         } else if (event === 'hit' && !escaped) {
             backToStart();
-            testHooks?.emit('spike', { what: 'train' });
-            testHooks?.emit('train');
+            testHooks?.emit('spike', { what: train.marble ? 'marble' : 'train' });
+            testHooks?.emit(train.marble ? 'marble' : 'train');
             sound.ouch();
-            showMessage('Ouch! The toy train hit you. Back to the start.');
+            showMessage(train.marble ? 'Ouch! A marble hit you. Back to the start.' : 'Ouch! The toy train hit you. Back to the start.');
         }
     }
     for (const train of maze.trains) {
@@ -125,7 +125,8 @@ function updateTrains(deltaTime) {
         if (train.chug >= TRAIN_CHUG_TIME) {
             train.chug -= TRAIN_CHUG_TIME;
             train.chugBeat = ((train.chugBeat ?? 0) + 1) % 4;
-            sound.trainChug(maze.trainHearing(train, player.position), train.chugBeat % 2 === 0);
+            if (train.marble) sound.marbleRumble(maze.trainHearing(train, player.position));
+            else sound.trainChug(maze.trainHearing(train, player.position), train.chugBeat % 2 === 0);
         }
     }
 }
