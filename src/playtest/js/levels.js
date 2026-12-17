@@ -23,6 +23,8 @@
 // spike2Radius: the second path spike's ('Z') plate, Level 20's tighter squeeze.
 // finale: the last level of a world: golden door, confetti, its own end title.
 // barn: the exit is the big doorway of a big red barn instead (Level 160).
+// attic: the exit is the small attic door with glowing sparkles floating out
+//   from under it (Level 170).
 //   Toy Workshop World (Level 161 on): 'w' a creaky floorboard (the three
 //   blocks along one side wall of a straight path cell; see Maze.js), 'h'
 //   a Watching Teddy Bear's stretch and 't' the bear (Level 162 on), 'a'
@@ -10638,6 +10640,97 @@ export const LEVELS = [
         '#                                                               #',
         '#                                                               #',
         '#                                                               #',
+        '#################################################################',
+        ],
+    },
+    {
+        name: 'Level 170',
+        // The Toy Workshop finale (Toy Workshop World). `SEEDS=40 node
+        // tools/find-toy-level.mjs level170 46 1700080`, seed 1700082.
+        // 16 x 16 corridors. Correct path 110 cells (start west in row 4,
+        // the attic door east in row 0); 46 wrong ways, every one 3 cells
+        // deep. Along the path: w a creaky floorboard, path cell 7 (4,2)
+        // heading east; q the toy train's hallway, cells (4,8)-(8,8), crossed
+        // at path cell 15 (6,8) heading south; O the Cobweb Block's hole,
+        // path cells 30-32 (0,7)-(0,9) heading south; w floorboards at path
+        // cells 40 (2,15) and 44 (6,15) heading east; m the toy soldiers,
+        // path cells 79-81 heading west; a/i the jack-in-the-box, path cell
+        // 86 (10,9) heading east; d the Teddy Bear Wall, path cell 94 (14,5)
+        // heading north; r the Rolling Marbles lane, cells (13,1)-(13,5),
+        // crossed at path cell 97 (13,3) heading west; h/t the Watching Teddy
+        // Bear's stretch, path cells 103-107 (row 0, heading east). At least
+        // 2 path cells between any two of them. The small attic door with
+        // glowing sparkles floating out from under it, confetti, the
+        // extra-long cheer and "You beat Toy Workshop World!".
+        theme: TOY,
+        music: 'toyfinale',
+        finale: 'You beat Toy Workshop World!',
+        attic: true,
+        layout: [
+        '#################################################################',
+        '#       #       #   #       #   #       #hhhhhhhhhhhhhhhhhhh#   #',
+        '#       #       #   #       #   #       #thhhhhhhhhhhhhhhhhh#   D',
+        '#       #       #   #       #   #       #hhhhhhhhhhhhhhhhhhh#   #',
+        '#####   #   #####   #   #####   #####   #   #############   #   #',
+        '#   #   #   #       #   #       #   #               #rrr#       #',
+        '#   #   #   #       #   #       #   #               #rrr#       #',
+        '#   #   #   #       #   #       #   #               #rrr#       #',
+        '#   #   #   #   #####   #   #####   #########   #   #rrr#   #####',
+        '#   #                               #           #   #rrr#       #',
+        '#   #                               #           #   #rrr#       #',
+        '#   #            www                #           #   #rrr#       #',
+        '#   #   #############   #   #####################   #rrr#####   #',
+        '#                   #   #               #            rrr    #   #',
+        '#                   #   #               #            rrr    #   #',
+        '#                   #   #               #            rrr    #   #',
+        '#####   #############   #   #############   #####   #rrr#   #####',
+        '#               #       #               #   #       #rrr#       #',
+        '# S             #       #               #   #       #rrr#       #',
+        '#               #       #               #   #       #rrr#       #',
+        '#############   #########   #################   #####rrr#   #   #',
+        '#           #   #       #               #   #   #   #rrr#ddd#   #',
+        '#           #   #       #               #   #   #   #rrr#ddd#   #',
+        '#           #   #       #               #   #   #   #rrr#ddd#   #',
+        '#   #################   #   #############   #####   #####   #   #',
+        '#               #   #                   #       #           #   #',
+        '#               #   #                   #       #           #   #',
+        '#               #   #                   #       #           #   #',
+        '#   #####   #   #   #####   #################   #########   #####',
+        '#OOO#       #   #                       #                       #',
+        '#OOO#       #   #                       #                       #',
+        '#OOO#       #   #                       #                       #',
+        '#OOO#   #   #   #########   #############   #   #############   #',
+        '#OOO#   #   #   #qqqqqqqqqqqqqqqqqqq#       #   #           #   #',
+        '#OOO#   #   #   #qqqqqqqqqqqqqqqqqqq#       #   #           #   #',
+        '#OOO#   #   #   #qqqqqqqqqqqqqqqqqqq#       #   #           #   #',
+        '#OOO#   #   #############   #################   #   #####   #   #',
+        '#OOO#   #               #   #            aia    #   #       #   #',
+        '#OOO#   #               #   #            aaa    #   #       #   #',
+        '#OOO#   #               #   #            aaa    #   #       #   #',
+        '#   #########   #   #   #   #   #################   #   #########',
+        '#           #   #   #   #   #    mmmmmmmmmmm        #   #       #',
+        '#           #   #   #   #   #    mmmmmmmmmmm        #   #       #',
+        '#           #   #   #   #   #    mmmmmmmmmmm        #   #       #',
+        '#   #####   #   #   #   #   #########################   #   #   #',
+        '#       #   #   #   #       #   #       #       #           #   #',
+        '#       #   #   #   #       #   #       #       #           #   #',
+        '#       #   #   #   #       #   #       #       #           #   #',
+        '#   #   #####   #   #   #####   #   #####   #   #   #####   #####',
+        '#   #       #   #   #       #   #   #       #   #       #       #',
+        '#   #       #   #   #       #   #   #       #   #       #       #',
+        '#   #       #   #   #       #   #   #       #   #       #       #',
+        '#   #####################   #   #   #   #   #   #############   #',
+        '#       #       #       #   #           #   #   #           #   #',
+        '#       #       #       #   #           #   #   #           #   #',
+        '#       #       #       #   #           #   #   #           #   #',
+        '#   #   #####   #   #############   #####   #   #   #####   #   #',
+        '#   #       #   #   #           #   #       #       #   #   #   #',
+        '#   #       #   #   #           #   #       #       #   #   #   #',
+        '#   #       #   #   #           #   #       #       #   #   #   #',
+        '#   #########   #   #   #########   #########   #   #   #   #   #',
+        '#        www                        #           #       #       #',
+        '#                                   #           #       #       #',
+        '#                        www        #           #       #       #',
         '#################################################################',
         ],
     },

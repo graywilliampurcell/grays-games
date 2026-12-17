@@ -453,8 +453,9 @@ function loadLevel(level, index) {
     const options = {
         spikeRadius: level.spikeRadius ?? LEVELS[index]?.spikeRadius,
         spike2Radius: level.spike2Radius ?? LEVELS[index]?.spike2Radius,
-        golden: !!(level.finale ?? LEVELS[index]?.finale) && !(level.barn ?? LEVELS[index]?.barn),
+        golden: !!(level.finale ?? LEVELS[index]?.finale) && !(level.barn ?? LEVELS[index]?.barn) && !(level.attic ?? LEVELS[index]?.attic),
         barn: !!(level.barn ?? LEVELS[index]?.barn),
+        attic: !!(level.attic ?? LEVELS[index]?.attic),
         beltQuiet: level.beltQuiet ?? LEVELS[index]?.beltQuiet,
         armInterval: level.armInterval ?? LEVELS[index]?.armInterval,
         plank: level.plank ?? LEVELS[index]?.plank,
@@ -973,6 +974,8 @@ function step(deltaTime) {
     // before the POP; in its cell or right next to it at the pop: Ouch
     if (maze.jacks?.length) updateJacks(deltaTime);
     if (maze.trains?.length) updateTrains(deltaTime);
+    // Level 170's attic door: glowing sparkles floating out from under it
+    maze.updateDoorSparkles?.(deltaTime);
     // Teddy Bear Walls (Toy Workshop World, Level 167 on): no Ouch, the
     // teddy bears' "dun dun DUNNN!"
     for (const { event } of maze.bigTeddies?.length ? maze.updateBigTeddies(deltaTime, escaped ? null : player.position, player.radius) : []) {

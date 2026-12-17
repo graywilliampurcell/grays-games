@@ -2615,6 +2615,8 @@ const TRAIN_WIDTH = 1.5;
 // MARBLE_CYCLE seconds at about walking speed. Each is MARBLE_SIZE across
 // (two thirds of the corridor). No warning but its rumble.
 const MARBLE_CYCLE = 3;
+// Level 170's exit: how many glowing sparkles float out from under the attic door
+const DOOR_SPARKLES = 40;
 const MARBLE_SPEED = 7;
 const MARBLE_SIZE = 2;
 // The Cobweb Block ride (Level 164 on): a big toy block over a hole in the
@@ -3123,7 +3125,7 @@ export class Maze {
     // warning (Level 82: BELT_QUIET_TIME)
     // armInterval: how often each robot-arm belt sends an arm (one number,
     // or one per arm belt in layout order; ARM_INTERVAL normally)
-    constructor(scene, layout, theme = DEFAULT_THEME, { wallHeight = 4, spikeRadius = SPIKE_RADIUS, spike2Radius = spikeRadius, golden = false, barn = false, beltQuiet = BELT_QUIET_TIME, armInterval = ARM_INTERVAL, plank = 0, rocking = false } = {}) {
+    constructor(scene, layout, theme = DEFAULT_THEME, { wallHeight = 4, spikeRadius = SPIKE_RADIUS, spike2Radius = spikeRadius, golden = false, barn = false, attic = false, beltQuiet = BELT_QUIET_TIME, armInterval = ARM_INTERVAL, plank = 0, rocking = false } = {}) {
         this.beltQuietTime = beltQuiet;
         // Pirate Ship World: the whole ship rocks from side to side (Level 124 on)
         this.rocking = rocking ? { phase: 'calm', timer: ROCK_CALM_TIME, side: 1, angle: 0, tip: 0 } : null;
@@ -3135,6 +3137,10 @@ export class Maze {
         // Level 160 (the Farm World finale): the exit is the big doorway of a
         // big red barn standing just outside the maze's edge
         this.barn = barn;
+        // Level 170 (the Toy Workshop finale): the small attic door, with
+        // little glowing sparkles floating out of the crack under it
+        this.attic = attic;
+        this.doorSparkles = null;
         this.scene = scene;
         this.theme = theme;
         // Everything this maze adds to the scene, so it can be taken away again
@@ -5796,6 +5802,73 @@ export class Maze {
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.014, 8, 16), iron);
         ring.position.set(doorWidth / 2 - 0.2, 1.0, 0.19);
         door.add(ring);
+        if (this.attic) this.addDoorSparkles(door, doorWidth);
+    }
+
+    // Level 170's exit: a warm glow in the crack under the attic door and
+    // DOOR_SPARKLES little glowing sparkles that float out of it, drift up
+    // and around in front of the door, twinkle and fade, and come out again
+    addDoorSparkles(door, doorWidth) {
+        const crack = new THREE.Mesh(new THREE.BoxGeometry(doorWidth - 0.04, 0.035, 0.02), new THREE.MeshBasicMaterial({ color: 0xfff0a0 }));
+        crack.position.set(0, 0.018, 0.125);
+        door.add(crack);
+        const glow = new THREE.PointLight(0xffd870, 1.6, 5, 1.5);
+        glow.position.set(0, 0.25, 0.6);
+        door.add(glow);
+        const material = new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+        const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), material, DOOR_SPARKLES);
+        mesh.frustumCulled = false;
+        const tints = [new THREE.Color(0xfff3b0), new THREE.Color(0xffd36b), new THREE.Color(0xfff9e6), new THREE.Color(0xc8e8ff)];
+        const sparks = [];
+        for (let k = 0; k < DOOR_SPARKLES; k++) {
+            mesh.setColorAt(k, tints[k % tints.length]);
+            const s = { mesh, width: doorWidth, life: 0, age: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0, phase: 0 };
+            this.respawnSparkle(s);
+            // (start spread through their lives, so the door is sparkling from the first frame)
+            s.age = s.life * (k / DOOR_SPARKLES);
+            sparks.push(s);
+        }
+        door.add(mesh);
+        this.doorSparkles = { mesh, sparks, time: 0 };
+        this.updateDoorSparkles(0);
+    }
+
+    // A sparkle comes out of the crack at a random spot along it
+    respawnSparkle(s) {
+        s.x = (Math.random() - 0.5) * (s.width - 0.15);
+        s.y = 0.03;
+        s.z = 0.14;
+        s.vx = (Math.random() - 0.5) * 0.25;
+        s.vy = 0.15 + Math.random() * 0.25;
+        s.vz = 0.25 + Math.random() * 0.35;
+        s.life = 2.5 + Math.random() * 2.5;
+        s.age = 0;
+        s.size = 0.03 + Math.random() * 0.035;
+        s.phase = Math.random() * Math.PI * 2;
+    }
+
+    // The sparkles drift along (game time, so they stop while paused)
+    updateDoorSparkles(dt) {
+        const d = this.doorSparkles;
+        if (!d) return;
+        d.time += dt;
+        const m = new THREE.Matrix4();
+        d.sparks.forEach((s, k) => {
+            s.age += dt;
+            if (s.age >= s.life) this.respawnSparkle(s);
+            // Slowing as they float out, wandering side to side
+            const slow = Math.exp(-0.6 * s.age);
+            s.x += (s.vx + 0.12 * Math.sin(1.7 * d.time + s.phase)) * dt;
+            s.y += s.vy * dt;
+            s.z += s.vz * slow * dt;
+            const t = s.age / s.life;
+            const fade = Math.min(1, t * 6) * Math.min(1, (1 - t) * 3);
+            const twinkle = 0.7 + 0.3 * Math.sin(9 * d.time + s.phase * 3);
+            const r = s.size * fade * twinkle;
+            m.makeScale(r, r, r).setPosition(s.x, s.y, s.z);
+            d.mesh.setMatrixAt(k, m);
+        });
+        d.mesh.instanceMatrix.needsUpdate = true;
     }
 
     // A small cluster of metal spikes on the floor, its plate `radius` across from the middle

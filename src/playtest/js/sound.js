@@ -4602,6 +4602,41 @@ const TUNES = {
         ],
         lead: { wave: 'triangle', level: 0.12, length: 0.18, brightness: 1600 },
     },
+    // Level 170 (the Toy Workshop finale): the biggest Toy Workshop tune,
+    // still mysterious and spooky. E minor at 112 bpm, 16 bars, the attic
+    // clock ticking: a music-box theme high up (E-G-B and a strange A#), a
+    // creeping chromatic climb, a big march through C and G major and a
+    // ghostly F major bar, a wind-up run to a high E, and a last music-box
+    // phrase that winds down to a low E
+    toyfinale: {
+        tempo: 112,
+        bars: [[40, 'min'], [40, 'min'], [36, 'maj'], [35, 'maj'], [40, 'min'], [45, 'min'], [41, 'maj'], [35, 'maj'],
+            [40, 'min'], [43, 'maj'], [36, 'maj'], [38, 'maj'], [45, 'min'], [41, 'maj'], [35, 'maj'], [40, 'min']],
+        bass: [0, null, 7, null, 0, null, 7, 12],
+        bassLength: 0.2,
+        stabs: [2, 6],
+        stabLevel: 0.03,
+        ticks: true,
+        melody: [
+            76, null, 79, null, 83, null, 82, null,
+            79, null, null, 76, 71, null, null, null,
+            72, null, 76, null, 79, 78, 76, null,
+            75, null, 71, null, 75, null, null, null,
+            76, 77, 78, 79, 80, 81, 82, 83,
+            84, null, 81, null, 76, null, 72, null,
+            77, null, 81, null, 84, null, 81, null,
+            78, null, 75, null, 71, null, null, null,
+            64, 67, 71, 76, 71, 67, 64, 67,
+            67, 71, 74, 79, 74, 71, 74, 79,
+            76, 79, 84, 79, 76, null, 72, null,
+            74, null, 78, null, 81, null, 78, null,
+            81, 83, 84, 86, 88, null, 84, null,
+            89, null, 84, null, 81, null, 77, null,
+            78, null, 82, null, 83, null, 75, null,
+            76, null, null, null, 64, null, null, null,
+        ],
+        lead: { wave: 'triangle', level: 0.13, length: 0.2, brightness: 1700 },
+    },
     // Iteration 6's sneaky "dun dun dun dun" tune, D minor. Not on any level
     // yet; kept for Levels 31-40.
     sneaky: {

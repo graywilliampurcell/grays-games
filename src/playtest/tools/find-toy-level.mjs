@@ -10,6 +10,7 @@
 //   SEEDS=40 node tools/find-toy-level.mjs level167 46 1670000   # the Teddy Bear Wall: one wall cell ('d') and one jack's cell
 //   SEEDS=40 node tools/find-toy-level.mjs level168 46 1680000   # two floorboards, a Cobweb Block hole and a soldiers' stretch
 //   SEEDS=40 node tools/find-toy-level.mjs level169 46 1690000   # Rolling Marbles: a train hallway ('q') then a marbles lane ('r')
+//   SEEDS=40 node tools/find-toy-level.mjs level170 44 1700000   # the finale: 3 floorboards and one of every Toy Workshop danger plus the Cobweb Block
 //   SEEDS=40 node tools/find-toy-level.mjs level165 46 1650000   # the Midnight Toy Train: one train hallway ('q') and one Cobweb Block hole
 //
 // Arguments: rule, [dead ends], [first seed]; SEEDS=n sets how many seeds to
@@ -64,6 +65,11 @@ const RULES = {
     // goat's, the first the toy train's ('q') and the second the marbles'
     // lane ('r')
     level169: { name: 'Level 169', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, goats: 2, marbles: true },
+    // The Toy Workshop finale: three creaky floorboards, one Watching Teddy
+    // Bear's stretch, one jack's cell, one Teddy Bear Wall's cell, one toy
+    // train hallway ('q', crossed first), one Rolling Marbles lane ('r'), one
+    // soldiers' stretch and one Cobweb Block hole, all spaced apart
+    level170: { name: 'Level 170', depth: 3, deadEnds: 44, straight: 0.5, relink: true, prune: true, placeTries: 400, goats: 2, marbles: true, floorboards: 3, teddies: 1, jacks: 1, bigTeddies: 1, soldiers: 1, platforms: 1, platformCells: 3 },
     level162: { name: 'Level 162', depth: 3, deadEnds: 46, straight: 0.5, relink: true, prune: true, placeTries: 40, teddies: 1, floorboards: 1 },
 };
 const rule = RULES[process.argv[2]];
